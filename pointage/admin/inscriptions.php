@@ -69,6 +69,9 @@ $liens = $db->query("SELECT i.*, m.nom AS site_nom, m.actif AS site_actif FROM p
     ORDER BY i.actif DESC, i.created_at DESC")->fetchAll();
 $sites = $db->query("SELECT id, nom FROM missions WHERE actif = 1 ORDER BY nom")->fetchAll();
 $show = (int)($_GET['show'] ?? 0);
+if (!$show) {   // panneau d'envoi ouvert d'office sur le premier lien utilisable
+    foreach ($liens as $l) { if (ptInscriptionRefus($l) === '') { $show = (int)$l['id']; break; } }
+}
 
 ptAdminHead('Liens d\'inscription', 'agents');
 ?>
@@ -180,6 +183,15 @@ ptAdminHead('Liens d\'inscription', 'agents');
                                 <a class="btn btn-sm btn-success" target="_blank" rel="noopener" href="https://wa.me/?text=<?= h(rawurlencode($msg)) ?>"><i class="fa-brands fa-whatsapp me-1"></i>WhatsApp (contact ou groupe)</a>
                                 <a class="btn btn-sm btn-outline-primary" href="sms:?&body=<?= h(rawurlencode($msg)) ?>"><i class="fa fa-comment-sms me-1"></i>SMS</a>
                             </div>
+                            <div class="pta-envoi mt-3" data-msg="<?= h($msg) ?>">
+                                <label class="form-label small fw-semibold mb-1" for="num-<?= (int)$l['id'] ?>">Envoyer directement à un agent</label>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <input class="form-control form-control-sm" style="max-width:200px" id="num-<?= (int)$l['id'] ?>" data-num type="tel" inputmode="tel" placeholder="06 12 34 56 78">
+                                    <button class="btn btn-sm btn-success" type="button" data-send="wa"><i class="fa-brands fa-whatsapp me-1"></i>WhatsApp</button>
+                                    <button class="btn btn-sm btn-outline-primary" type="button" data-send="sms"><i class="fa fa-comment-sms me-1"></i>SMS</button>
+                                </div>
+                                <div class="small text-danger mt-1" data-err hidden>Saisissez le numéro de l'agent.</div>
+                            </div>
                             <div class="small text-muted mt-2">Le même lien sert à plusieurs agents. Ils peuvent aussi scanner le QR code (à afficher au poste, par exemple).</div>
                         </div>
                     </div>
@@ -194,6 +206,7 @@ ptAdminHead('Liens d\'inscription', 'agents');
 </div>
 </div>
 <?php
+$envoiJs = h(ptUrl('admin/envoi.js')) . '?v=' . PT_ASSETS_V;
 $scripts = <<<HTML
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
@@ -208,5 +221,6 @@ document.querySelectorAll('[data-copy]').forEach(function (b) {
     });
 });
 </script>
+<script src="{$envoiJs}"></script>
 HTML;
 ptAdminFoot($scripts);

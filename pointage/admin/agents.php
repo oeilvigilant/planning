@@ -75,7 +75,7 @@ ptAdminHead('Agents & accès', 'agents');
             <button class="btn btn-sm btn-outline-secondary"><i class="fa fa-search"></i></button>
         </form>
         <?php $nbAttente = count(ptInscriptionsEnAttente()); ?>
-        <a class="btn btn-sm <?= $nbAttente ? 'btn-warning' : 'btn-outline-secondary' ?>" href="inscriptions.php"><i class="fa fa-link me-1"></i>Liens d'inscription<?= $nbAttente ? ' · ' . $nbAttente . ' à valider' : '' ?></a>
+        <a class="btn btn-sm <?= $nbAttente ? 'btn-warning' : 'btn-outline-secondary' ?>" href="inscriptions.php"><i class="fa fa-paper-plane me-1"></i>Inviter des agents (lien)<?= $nbAttente ? ' · ' . $nbAttente . ' à valider' : '' ?></a>
         <?php if (ptAdminCan('create')): ?>
         <a class="btn btn-sm btn-pta" href="agent.php"><i class="fa fa-user-plus me-1"></i>Nouvel agent</a>
         <?php endif; ?>
@@ -146,6 +146,14 @@ ptAdminHead('Agents & accès', 'agents');
                             <a class="btn btn-sm btn-success" target="_blank" rel="noopener" href="https://wa.me/<?= h($tel) ?>?text=<?= h(rawurlencode($msg)) ?>"><i class="fa-brands fa-whatsapp me-1"></i>WhatsApp</a>
                             <a class="btn btn-sm btn-outline-primary" href="sms:<?= h(preg_replace('/[^\d+]/', '', $a['telephone'])) ?>?&body=<?= h(rawurlencode($msg)) ?>"><i class="fa fa-comment-sms me-1"></i>SMS</a>
                             <?php endif; ?>
+                            <?php if (!$tel): ?>
+                            <span class="pta-envoi d-inline-flex flex-wrap gap-2" data-msg="<?= h($msg) ?>">
+                                <input class="form-control form-control-sm" style="max-width:170px" data-num type="tel" inputmode="tel" placeholder="N° de l'agent" aria-label="Numéro de téléphone de l'agent">
+                                <button class="btn btn-sm btn-success" type="button" data-send="wa"><i class="fa-brands fa-whatsapp me-1"></i>WhatsApp</button>
+                                <button class="btn btn-sm btn-outline-primary" type="button" data-send="sms"><i class="fa fa-comment-sms me-1"></i>SMS</button>
+                                <span class="small text-danger align-self-center" data-err hidden>Saisissez le numéro.</span>
+                            </span>
+                            <?php endif; ?>
                             <?php if ($a['email']): ?>
                             <a class="btn btn-sm btn-outline-primary" href="mailto:<?= h($a['email']) ?>?subject=<?= h(rawurlencode('Votre application de pointage ' . ptMarque())) ?>&body=<?= h(rawurlencode($msg)) ?>"><i class="fa fa-envelope me-1"></i>Email</a>
                             <?php endif; ?>
@@ -165,6 +173,7 @@ ptAdminHead('Agents & accès', 'agents');
 </div>
 </div>
 <?php
+$envoiJs = h(ptUrl('admin/envoi.js')) . '?v=' . PT_ASSETS_V;
 $scripts = <<<HTML
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
@@ -179,5 +188,6 @@ document.querySelectorAll('[data-copy]').forEach(function (b) {
     });
 });
 </script>
+<script src="{$envoiJs}"></script>
 HTML;
 ptAdminFoot($scripts);
