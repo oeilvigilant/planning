@@ -1,8 +1,7 @@
 <?php
 /** Mise en page mobile de l'application agent. */
 
-/** Version des CSS/JS : à incrémenter à chaque modification (cache LWS et navigateurs). */
-const PT_ASSETS_V = '8';
+/* PT_ASSETS_V (version des CSS/JS) est défini dans includes/bootstrap.php, chargé par toutes les pages. */
 
 function ptHead(string $title, array $opts = []): void {
     $bodyClass = $opts['bodyClass'] ?? '';

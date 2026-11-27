@@ -4,6 +4,10 @@
  * Outil séparé du back-office : session propre, URL propre, mise en page propre.
  * Il partage seulement la base de données (agents, missions, planning).
  */
+
+/** Version des CSS/JS : à incrémenter à chaque modification (cache LWS et navigateurs). */
+const PT_ASSETS_V = '8';
+
 require_once __DIR__ . '/core.php';
 require_once __DIR__ . '/schema.php';
 require_once __DIR__ . '/metier.php';
