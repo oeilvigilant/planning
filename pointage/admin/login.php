@@ -24,8 +24,8 @@ ptAdminHead('Connexion');
     <form method="post" class="pta-login-card">
         <?= ptCsrfField() ?>
         <div class="text-center mb-4">
-            <img src="<?= h(ptUrl('assets/icons/icon-192.png')) ?>" alt="" style="width:64px;height:64px;border-radius:14px">
-            <h1 class="h5 mt-3 mb-0 fw-bold">OV Pointage</h1>
+            <img src="<?= h(ptLogoUrl('192')) ?>" alt="" style="width:64px;height:64px;border-radius:14px">
+            <h1 class="h5 mt-3 mb-0 fw-bold"><?= h(ptMarque()) ?></h1>
             <div class="text-muted small">Espace responsable</div>
         </div>
         <?php if ($error): ?><div class="alert alert-danger py-2"><?= h($error) ?></div><?php endif; ?>

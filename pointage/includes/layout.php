@@ -16,15 +16,16 @@ function ptHead(string $title, array $opts = []): void {
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="OV Pointage">
+<meta name="apple-mobile-web-app-title" content="<?= h(mb_substr(ptMarque(), 0, 12)) ?>">
 <meta name="robots" content="noindex, nofollow">
-<title><?= h($title) ?> · OV Pointage</title>
-<link rel="manifest" href="<?= h(ptUrl('manifest.webmanifest')) ?>">
-<link rel="icon" type="image/png" href="<?= h(ptUrl('assets/icons/icon-192.png')) ?>">
-<link rel="apple-touch-icon" href="<?= h(ptUrl('assets/icons/apple-touch-icon.png')) ?>">
+<title><?= h($title) ?> · <?= h(ptMarque()) ?></title>
+<link rel="manifest" href="<?= h(ptUrl('manifest.php')) ?>">
+<link rel="icon" type="image/png" href="<?= h(ptLogoUrl('192')) ?>">
+<link rel="apple-touch-icon" href="<?= h(ptLogoUrl('apple')) ?>">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
 <link href="<?= h(ptUrl('assets/pointage.css')) ?>?v=<?= $v ?>" rel="stylesheet">
+<?= ptStyleMarque() ?>
 </head>
 <body class="pt-body <?= h($bodyClass) ?>" data-base="<?= h(ptBaseUrl()) ?>" data-csrf="<?= h(ptCsrfToken()) ?>">
 <?php
@@ -48,7 +49,7 @@ function ptFoot(array $scripts = []): void {
 function ptBrand(string $sous = 'Pointage terrain'): void {
     ?>
 <div class="pt-brand">
-    <img src="<?= h(ptUrl('assets/icons/icon-192.png')) ?>" alt="" class="pt-brand-logo">
+    <img src="<?= h(ptLogoUrl('192')) ?>" alt="" class="pt-brand-logo">
     <div>
         <div class="pt-brand-name"><?= h(mb_strtoupper(ptMarque())) ?></div>
         <div class="pt-brand-sub"><?= h($sous) ?></div>

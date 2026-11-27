@@ -22,7 +22,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $selfie = (string)($_POST['selfie'] ?? 'optionnel');
     if (!in_array($selfie, ['non', 'optionnel', 'obligatoire'], true)) $selfie = 'optionnel';
-    $marque = trim((string)($_POST['marque'] ?? ''));
 
     $emails = implode(', ', array_filter(array_map('trim', explode(',', (string)($_POST['alerte_emails'] ?? '')))));
     foreach (array_filter(array_map('trim', explode(',', $emails))) as $em) {
@@ -40,7 +39,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         setParam('pointage_rappel_avant_min', (string)$rappel);
         setParam('pointage_alerte_non_pris_min', (string)$nonPris);
         setParam('pointage_selfie', $selfie);
-        setParam('pointage_marque', mb_substr($marque, 0, 80));
         setParam('pointage_contact_nom', $cNom !== '' ? $cNom : 'Permanence');
         setParam('pointage_contact_tel', $cTel);
         setParam('pointage_contact_whatsapp', $cWa);
@@ -75,9 +73,12 @@ ptAdminHead('Paramètres', 'parametres');
     <div class="col-lg-4">
         <div class="pta-card">
             <h2><i class="fa fa-building me-1 text-warning"></i> Votre société</h2>
-            <label class="form-label small fw-semibold" for="marque">Nom affiché aux agents</label>
-            <input class="form-control" id="marque" name="marque" value="<?= h(getParam('pointage_marque', '')) ?>" placeholder="<?= h(ptMarque()) ?>">
-            <div class="small text-muted mt-1">Sur l'application, les messages d'invitation et les rapports.</div>
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <img src="<?= h(ptLogoUrl('192')) ?>" alt="" style="width:40px;height:40px;border-radius:10px">
+                <strong><?= h(ptMarque()) ?></strong>
+            </div>
+            <div class="small text-muted mb-2">Nom, logo, couleur et mentions légales se règlent dans « Ma société ».</div>
+            <a class="btn btn-sm btn-outline-secondary" href="societe.php"><i class="fa fa-building me-1"></i>Ma société</a>
         </div>
         <div class="pta-card">
             <h2><i class="fa fa-camera me-1 text-warning"></i> Photo au pointage</h2>

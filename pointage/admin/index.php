@@ -27,6 +27,7 @@ $nbPortails = (int)$db->query("SELECT COUNT(*) FROM pt_portails WHERE revoque = 
 
 // Mise en route, dans l'ordre logique ; « fac » = étape facultative
 $etapes = [
+    ['ok' => ptLogoPerso() && trim(getParam('entreprise_nom', '')) !== '', 'titre' => 'Personnaliser votre société', 'texte' => ptLogoPerso() ? 'Logo en place' . (trim(getParam('entreprise_nom', '')) === '' ? ' · raison sociale à compléter' : '') : 'Logo, couleur et mentions légales sur l\'application, le portail et les rapports', 'href' => 'societe.php'],
     ['ok' => $nbMissions > 0 && $nbGeo >= $nbMissions, 'titre' => 'Créer et positionner vos sites', 'texte' => $nbMissions ? "$nbGeo / $nbMissions site(s) placé(s) sur la carte" : 'Aucun site pour l\'instant', 'href' => 'missions.php'],
     ['ok' => $nbSitesRonde > 0, 'fac' => true, 'titre' => 'Préparer les rondes', 'texte' => $nbSitesRonde ? "$nbSitesRonde site(s) avec des points de ronde" : 'Dans la fiche du site : mode de ronde, points, étiquettes QR', 'href' => 'missions.php'],
     ['ok' => $nbActives > 0, 'titre' => 'Inviter vos agents', 'texte' => "$nbActives / $nbAgents agent(s) ont activé l'application" . ($nbInvites ? " · $nbInvites invitation(s) en attente" : ''), 'href' => 'inscriptions.php'],

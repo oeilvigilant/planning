@@ -136,7 +136,7 @@ else:
 ?>
     <div class="cl-card">
         <div class="d-flex justify-content-between flex-wrap gap-2">
-            <div><div class="cl-brand" style="color:#a8883c"><?= h(mb_strtoupper(ptMarque())) ?></div>
+            <div><div class="cl-brand"><?= h(mb_strtoupper(ptMarque())) ?></div>
                 <h1 class="h4 mt-1 mb-0">Rapport de prestation</h1>
                 <div class="text-muted"><?= h($p['libelle']) ?><?= $p['client_nom'] ? ' · ' . h($p['client_nom']) : '' ?></div></div>
             <div class="text-end"><div class="fw-semibold">Du <?= date('d/m/Y', strtotime($du)) ?> au <?= date('d/m/Y', strtotime($au)) ?></div>

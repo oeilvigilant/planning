@@ -57,26 +57,27 @@ function ptClientHead(array $p, string $titre, string $vue): void {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title><?= h($titre) ?> · <?= h(ptMarque()) ?></title>
-<link rel="icon" type="image/png" href="<?= h(ptUrl('assets/icons/icon-192.png')) ?>">
+<link rel="icon" type="image/png" href="<?= h(ptLogoUrl('192')) ?>">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
 <style>
 body { background: #f3f4f7; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-.cl-top { background: #0d1520; color: #fff; border-bottom: 3px solid #c9a84c; }
+.cl-top { background: #0d1520; color: #fff; border-bottom: 3px solid var(--cl-or, #c9a84c); }
 .cl-top img { width: 40px; height: 40px; border-radius: 10px; }
-.cl-brand { color: #c9a84c; font-weight: 800; letter-spacing: 1.5px; }
+.cl-brand { color: var(--cl-or, #c9a84c); font-weight: 800; letter-spacing: 1.5px; }
 .cl-tabs a { color: rgba(255,255,255,.7); text-decoration: none; padding: 10px 14px; display: inline-block; border-bottom: 3px solid transparent; margin-bottom: -3px; white-space: nowrap; }
-.cl-tabs a.active { color: #fff; border-color: #c9a84c; font-weight: 600; }
+.cl-tabs a.active { color: #fff; border-color: var(--cl-or, #c9a84c); font-weight: 600; }
 .cl-card { background: #fff; border-radius: 14px; border: 1px solid #e6e8ec; padding: 18px; margin-bottom: 16px; }
 .cl-kpi { font-size: 1.8rem; font-weight: 800; color: #1a2332; }
 .cl-dot { width: 10px; height: 10px; border-radius: 50%; background: #16a34a; display: inline-block; box-shadow: 0 0 0 4px rgba(22,163,74,.15); }
 @media print { .cl-top, .no-print { display: none !important; } body { background: #fff; } .cl-card { border: 0; padding: 0; } }
 </style>
+<?= ptStyleMarque() ?>
 </head>
 <body>
 <header class="cl-top no-print">
     <div class="container py-2 d-flex align-items-center gap-3">
-        <img src="<?= h(ptUrl('assets/icons/icon-192.png')) ?>" alt="">
+        <img src="<?= h(ptLogoUrl('192')) ?>" alt="" style="background:#fff">
         <div><div class="cl-brand"><?= h(mb_strtoupper(ptMarque())) ?></div><div class="small text-white-50"><?= h($p['libelle']) ?></div></div>
     </div>
     <nav class="container cl-tabs d-flex overflow-auto">
@@ -90,5 +91,5 @@ body { background: #f3f4f7; font-family: system-ui, -apple-system, 'Segoe UI', R
 }
 
 function ptClientFoot(string $scripts = ''): void {
-    echo '</main><footer class="container pb-4 small text-muted no-print">Accès en lecture seule · ' . h(ptMarque()) . '</footer>' . $scripts . '</body></html>';
+    echo '</main><footer class="container pb-4 small text-muted">Accès en lecture seule · ' . h(ptSocieteMentions() ?: ptMarque()) . '</footer>' . $scripts . '</body></html>';
 }

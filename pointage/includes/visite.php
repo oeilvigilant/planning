@@ -89,8 +89,14 @@ function ptVisiteEtapes(string $cle): array {
             ['titre' => 'Ce que voit le client', 'texte' => 'Les agents en poste sur ses sites, les heures, la main courante, et un rapport qu\'il peut signer en ligne. Vous pouvez couper l\'accès à tout moment.'],
             $guide,
         ],
+        'admin-societe' => [
+            ['el' => '[data-visite="identite"]', 'titre' => 'Votre identité', 'texte' => 'Nom affiché, logo et couleur : ils remplacent ceux de l\'outil sur l\'application des agents, le portail client et les rapports PDF. Les icônes de l\'application installée sont créées à partir du logo.'],
+            ['el' => '[data-visite="apercu"]', 'titre' => 'Aperçu', 'texte' => 'Le rendu change en direct pendant que vous choisissez.'],
+            ['el' => '[data-visite="coordonnees"]', 'titre' => 'Mentions légales', 'texte' => 'Raison sociale, adresse, SIRET et n° d\'autorisation CNAPS figurent en pied de chaque rapport et du portail client.'],
+            $guide,
+        ],
         'admin-parametres' => [
-            ['el' => 'h2::Votre société', 'titre' => 'Votre société', 'texte' => 'Nom et logo affichés aux agents, aux clients et sur les PDF.'],
+            ['el' => 'h2::Votre société', 'titre' => 'Votre société', 'texte' => 'Nom, logo, couleur et mentions légales se règlent dans la page « Ma société ».'],
             ['el' => 'h2::Tolérance', 'titre' => 'Les règles de pointage', 'texte' => 'Tolérance de retard, périmètre par défaut autour des sites, photo obligatoire ou non.'],
             ['el' => 'h2::Alertes', 'titre' => 'Alertes et rappels', 'texte' => 'Qui est prévenu, et quand (poste non pris, SOS…). Les rappels à l\'heure nécessitent la tâche planifiée décrite juste en dessous.'],
             $guide,

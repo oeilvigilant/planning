@@ -17,6 +17,7 @@ function ptAdminHead(string $title, string $active = '', string $extraHead = '')
             'sites'      => ['missions.php', 'fa-location-dot', 'Sites'],
             'agents'     => ['agents.php', 'fa-users', 'Agents'],
             'portails'   => ['portails.php', 'fa-handshake', 'Clients'],
+            'societe'    => ['societe.php', 'fa-building', 'Ma société'],
             'parametres' => ['parametres.php', 'fa-sliders', 'Paramètres'],
         ]],
     ];
@@ -27,19 +28,20 @@ function ptAdminHead(string $title, string $active = '', string $extraHead = '')
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title><?= h($title) ?> · OV Pointage — Responsable</title>
-<link rel="icon" type="image/png" href="<?= h(ptUrl('assets/icons/icon-192.png')) ?>">
+<title><?= h($title) ?> · <?= h(ptMarque()) ?> — Responsable</title>
+<link rel="icon" type="image/png" href="<?= h(ptLogoUrl('192')) ?>">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
 <link href="<?= h(ptUrl('admin/admin.css')) ?>?v=<?= PT_ASSETS_V ?>" rel="stylesheet">
+<?= ptStyleMarque() ?>
 <?= $extraHead ?>
 </head>
 <body class="pta-body" data-base="<?= h(ptBaseUrl()) ?>" data-csrf="<?= h(ptCsrfToken()) ?>">
 <?php if ($u): ?>
 <header class="pta-top">
     <a class="pta-brand" href="<?= h(ptUrl('admin/index.php')) ?>">
-        <img src="<?= h(ptUrl('assets/icons/icon-192.png')) ?>" alt="">
-        <span>OV <strong>Pointage</strong></span>
+        <img src="<?= h(ptLogoUrl('192')) ?>" alt="">
+        <span><?= h(ptMarque()) ?> <strong>Pointage</strong></span>
     </a>
     <nav class="pta-nav">
         <?php foreach ($groupes as $g => [$titreG, $liens]): ?>

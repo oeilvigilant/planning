@@ -6,7 +6,7 @@
  */
 
 /** Version des CSS/JS : à incrémenter à chaque modification (cache LWS et navigateurs). */
-const PT_ASSETS_V = '8';
+const PT_ASSETS_V = '9';
 
 require_once __DIR__ . '/core.php';
 require_once __DIR__ . '/schema.php';
@@ -18,6 +18,7 @@ require_once __DIR__ . '/rondes.php';
 require_once __DIR__ . '/inscriptions.php';
 require_once __DIR__ . '/taches.php';
 require_once __DIR__ . '/visite.php';
+require_once __DIR__ . '/marque.php';
 
 ptRedirectionCanonique();
 

@@ -36,7 +36,7 @@ ptAdminHead('Installation');
     <form method="post" class="pta-login-card" style="max-width:460px">
         <?= ptCsrfField() ?>
         <div class="text-center mb-3">
-            <img src="<?= h(ptUrl('assets/icons/icon-192.png')) ?>" alt="" style="width:64px;height:64px;border-radius:14px">
+            <img src="<?= h(ptLogoUrl('192')) ?>" alt="" style="width:64px;height:64px;border-radius:14px">
             <h1 class="h5 mt-3 mb-0 fw-bold">Bienvenue</h1>
             <div class="text-muted small">Créez le compte administrateur de votre outil de pointage.</div>
         </div>

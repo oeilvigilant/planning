@@ -113,7 +113,8 @@ function ptWebPushRequete(array $sub, array $payload, bool $urgent = false): ?ar
     $p = parse_url($sub['endpoint']);
     $aud = $p['scheme'] . '://' . $p['host'] . (isset($p['port']) ? ':' . $p['port'] : '');
     $contact = trim(explode(',', getParam('pointage_alerte_emails', ''))[0]);
-    if (!filter_var($contact, FILTER_VALIDATE_EMAIL)) $contact = 'contact@oeilvigilant.com';
+    if (!filter_var($contact, FILTER_VALIDATE_EMAIL)) $contact = trim(getParam('entreprise_email', ''));
+    if (!filter_var($contact, FILTER_VALIDATE_EMAIL)) $contact = 'contact@' . preg_replace('/^www\./', '', (string)(parse_url(ptBaseUrl(), PHP_URL_HOST) ?: 'localhost'));
     $jwtHead = ptB64uEnc('{"typ":"JWT","alg":"ES256"}');
     $jwtBody = ptB64uEnc(json_encode(['aud' => $aud, 'exp' => time() + 12 * 3600, 'sub' => 'mailto:' . $contact]));
     openssl_sign($jwtHead . '.' . $jwtBody, $der, $vapidKey, OPENSSL_ALGO_SHA256);

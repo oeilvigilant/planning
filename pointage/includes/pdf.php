@@ -36,13 +36,18 @@ function ptPdfEnvoyer(string $pdf, string $nomFichier, bool $telecharger = true)
     exit;
 }
 
+/** Feuille de style des PDF, avec la couleur de la société. */
 function ptPdfStyle(): string {
+    $c = ptCouleur(); $d = ptCouleurSombre(0.8);
     return '<style>
-        @page { margin: 18mm 14mm 16mm 14mm; }
+        @page { margin: 18mm 14mm 20mm 14mm; }
         body { font-family: "DejaVu Sans", sans-serif; font-size: 9pt; color: #1a2332; }
         h1 { font-size: 16pt; margin: 2mm 0 1mm; }
-        h2 { font-size: 11pt; margin: 6mm 0 2mm; color: #1a2332; border-bottom: 1.5px solid #c9a84c; padding-bottom: 1mm; }
-        .marque { color: #a8883c; font-weight: bold; letter-spacing: 1.5px; font-size: 10pt; }
+        h2 { font-size: 11pt; margin: 6mm 0 2mm; color: #1a2332; border-bottom: 1.5px solid ' . $c . '; padding-bottom: 1mm; }
+        .marque { color: ' . $d . '; font-weight: bold; letter-spacing: 1.5px; font-size: 10pt; }
+        .logo { max-height: 14mm; max-width: 42mm; margin-bottom: 1mm; }
+        .slogan { color: #6b7280; font-size: 7.5pt; }
+        .pied { position: fixed; bottom: -13mm; left: 0; right: 0; text-align: center; font-size: 6.8pt; color: #6b7280; border-top: 0.5px solid #d1d5db; padding-top: 1.5mm; }
         .muted { color: #6b7280; }
         table { width: 100%; border-collapse: collapse; }
         th { text-align: left; font-size: 7.5pt; text-transform: uppercase; color: #6b7280; border-bottom: 1px solid #d1d5db; padding: 1.5mm 1mm; }
@@ -53,6 +58,16 @@ function ptPdfStyle(): string {
         .sig { border: 1px solid #d1d5db; padding: 3mm; margin-top: 2mm; }
         .ent td { border: 0; padding: 0; }
     </style>';
+}
+
+/** Bloc d'identité en tête des PDF : logo, nom, slogan ; et pied de page fixe avec les mentions légales. */
+function ptPdfEntete(): string {
+    $s = ptSociete(); $logo = ptLogoDataUri();
+    $pied = ptSocieteMentions();
+    return ($pied !== '' ? '<div class="pied">' . h($pied) . '</div>' : '')
+        . ($logo !== '' ? '<img class="logo" src="' . $logo . '" alt=""><br>' : '')
+        . '<div class="marque">' . h(mb_strtoupper($s['marque'])) . '</div>'
+        . ($s['slogan'] !== '' ? '<div class="slogan">' . h($s['slogan']) . '</div>' : '');
 }
 
 /** Sections disponibles du rapport client. */
@@ -106,7 +121,7 @@ function ptRapportClientPdf(array $p, string $du, string $au, ?array $sections =
     ob_start(); ?>
 <html><head><meta charset="UTF-8"><?= ptPdfStyle() ?></head><body>
 <table class="ent"><tr>
-    <td><div class="marque"><?= h(mb_strtoupper(ptMarque())) ?></div><h1>Rapport de prestation</h1>
+    <td><?= ptPdfEntete() ?><h1>Rapport de prestation</h1>
         <div><?= h($p['libelle']) ?><?= !empty($p['client_nom']) ? ' · ' . h($p['client_nom']) : '' ?></div></td>
     <td class="r"><strong>Du <?= date('d/m/Y', strtotime($du)) ?> au <?= date('d/m/Y', strtotime($au)) ?></strong><br>
         <span class="muted">Édité le <?= date('d/m/Y à H:i') ?></span></td>
@@ -183,7 +198,7 @@ function ptRapportHeuresPdf(array $agents, array $tot, string $du, string $au, s
     $v = in_array('ventilation', $opts, true); $sitesOn = in_array('sites', $opts, true); $svc = in_array('services', $opts, true);
     ob_start(); ?>
 <html><head><meta charset="UTF-8"><?= ptPdfStyle() ?></head><body>
-<div class="marque"><?= h(mb_strtoupper(ptMarque())) ?></div>
+<?= ptPdfEntete() ?>
 <h1>Rapport d'heures</h1>
 <div>Du <?= date('d/m/Y', strtotime($du)) ?> au <?= date('d/m/Y', strtotime($au)) ?> · <?= h($titreSite) ?> · <span class="muted">édité le <?= date('d/m/Y H:i') ?></span></div>
 <table class="kpis" style="margin-top:4mm"><tr>
