@@ -154,4 +154,5 @@ ptAdminHead($isNew ? 'Nouvel agent' : $a['prenom'] . ' ' . $a['nom'], 'agents');
         <button class="btn btn-pta w-100 py-2"><i class="fa fa-check me-1"></i><?= $isNew ? 'Créer l\'agent' : 'Enregistrer' ?></button>
     </div>
 </form>
-<?php ptAdminFoot();
+<?php ptVisite('admin-agent');
+ptAdminFoot();

@@ -3,17 +3,22 @@
 
 function ptAdminHead(string $title, string $active = '', string $extraHead = ''): void {
     $u = ptAdminUser();
-    $nav = [
-        'dashboard'  => ['index.php', 'fa-gauge', 'Tableau de bord'],
-        'carte'      => ['carte.php', 'fa-map-location-dot', 'Carte'],
-        'pointages'  => ['pointages.php', 'fa-clock', 'Pointages'],
-        'evenements' => ['evenements.php', 'fa-triangle-exclamation', 'Événements'],
-        'rondes'     => ['rondes.php', 'fa-qrcode', 'Rondes'],
-        'rapports'   => ['rapports.php', 'fa-chart-column', 'Rapports'],
-        'agents'     => ['agents.php', 'fa-users', 'Agents'],
-        'sites'      => ['missions.php', 'fa-location-dot', 'Sites'],
-        'portails'   => ['portails.php', 'fa-handshake', 'Clients'],
-        'parametres' => ['parametres.php', 'fa-sliders', 'Paramètres'],
+    // Deux familles : le suivi au quotidien, puis la configuration (dans l'ordre de mise en route)
+    $groupes = [
+        'suivi' => ['Suivi', [
+            'dashboard'  => ['index.php', 'fa-gauge', 'Accueil'],
+            'carte'      => ['carte.php', 'fa-map-location-dot', 'Carte'],
+            'pointages'  => ['pointages.php', 'fa-clock', 'Pointages'],
+            'evenements' => ['evenements.php', 'fa-triangle-exclamation', 'Événements'],
+            'rondes'     => ['rondes.php', 'fa-qrcode', 'Rondes'],
+            'rapports'   => ['rapports.php', 'fa-chart-column', 'Rapports'],
+        ]],
+        'gestion' => ['Gestion', [
+            'sites'      => ['missions.php', 'fa-location-dot', 'Sites'],
+            'agents'     => ['agents.php', 'fa-users', 'Agents'],
+            'portails'   => ['portails.php', 'fa-handshake', 'Clients'],
+            'parametres' => ['parametres.php', 'fa-sliders', 'Paramètres'],
+        ]],
     ];
     ?>
 <!DOCTYPE html>
@@ -37,8 +42,13 @@ function ptAdminHead(string $title, string $active = '', string $extraHead = '')
         <span>OV <strong>Pointage</strong></span>
     </a>
     <nav class="pta-nav">
-        <?php foreach ($nav as $key => [$href, $icon, $label]): ?>
-            <a href="<?= h(ptUrl('admin/' . $href)) ?>" class="<?= $active === $key ? 'active' : '' ?>"><i class="fa <?= $icon ?>"></i><span><?= h($label) ?></span></a>
+        <?php foreach ($groupes as $g => [$titreG, $liens]): ?>
+            <div class="pta-nav-grp" data-visite="grp-<?= $g ?>">
+                <span class="pta-nav-lbl"><?= h($titreG) ?></span>
+                <?php foreach ($liens as $key => [$href, $icon, $label]): ?>
+                    <a href="<?= h(ptUrl('admin/' . $href)) ?>" class="<?= $active === $key ? 'active' : '' ?>"><i class="fa <?= $icon ?>"></i><span><?= h($label) ?></span></a>
+                <?php endforeach; ?>
+            </div>
         <?php endforeach; ?>
     </nav>
     <div class="pta-user">

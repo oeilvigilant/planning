@@ -190,4 +190,5 @@ document.querySelectorAll('[data-copy]').forEach(function (b) {
 </script>
 <script src="{$envoiJs}"></script>
 HTML;
+ptVisite('admin-agents');
 ptAdminFoot($scripts);

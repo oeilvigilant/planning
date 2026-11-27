@@ -157,4 +157,5 @@ ptAdminHead('Portails clients', 'portails');
 </div>
 </div>
 <?php
+ptVisite('admin-clients');
 ptAdminFoot('<script>document.querySelectorAll("[data-copy]").forEach(function(b){b.addEventListener("click",function(){navigator.clipboard.writeText(b.dataset.copy).then(function(){var t=b.innerHTML;b.innerHTML="<i class=\"fa fa-check me-1\"></i>Copié";setTimeout(function(){b.innerHTML=t},1500)})})});</script>');

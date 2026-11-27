@@ -97,4 +97,5 @@ ptAdminHead('Points de ronde — ' . $site['nom'], 'sites');
         </div>
     </div>
 </div>
-<?php ptAdminFoot();
+<?php ptVisite('admin-points');
+ptAdminFoot();

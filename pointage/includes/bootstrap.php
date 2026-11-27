@@ -13,6 +13,7 @@ require_once __DIR__ . '/pointer.php';
 require_once __DIR__ . '/rondes.php';
 require_once __DIR__ . '/inscriptions.php';
 require_once __DIR__ . '/taches.php';
+require_once __DIR__ . '/visite.php';
 
 ptRedirectionCanonique();
 

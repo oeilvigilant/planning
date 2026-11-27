@@ -95,4 +95,5 @@ ptHead($type === 'main_courante' ? 'Main courante' : 'Signaler');
     <?php endforeach; ?>
 </div>
 <?php endif; ?>
-<?php ptFoot(['assets/evenement.js']);
+<?php ptVisite('agent-evenement');
+ptFoot(['assets/evenement.js']);

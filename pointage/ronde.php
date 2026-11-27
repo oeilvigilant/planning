@@ -77,4 +77,5 @@ ptHead('Ronde');
     </div>
 <?php endif; ?>
 <?php if ($mode === 'qr'): ?><script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script><?php endif; ?>
-<?php ptFoot(['assets/ronde.js']);
+<?php ptVisite('agent-ronde');
+ptFoot(['assets/ronde.js']);

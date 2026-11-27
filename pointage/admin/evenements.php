@@ -111,4 +111,5 @@ ptAdminHead('Événements', 'evenements');
     <?php endif; ?>
 </div>
 <?php endforeach; ?>
-<?php ptAdminFoot();
+<?php ptVisite('admin-evenements');
+ptAdminFoot();

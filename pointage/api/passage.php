@@ -6,7 +6,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') ptJson(['ok' => false, 'message' => '
 if (($_SERVER['HTTP_X_OV_POINTAGE'] ?? '') !== '1') ptJson(['ok' => false, 'message' => 'Requête refusée.'], 403);
 
 $agent = ptRequireAgentApi();
-$p = json_decode((string)file_get_contents('php://input', false, null, 0, 65536), true);
+$p = json_decode((string)file_get_contents('php://input', false, null, 0, 12 * 1024 * 1024), true);
 if (!is_array($p)) ptJson(['ok' => false, 'message' => 'Données illisibles.'], 400);
 
 try {

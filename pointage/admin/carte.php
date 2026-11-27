@@ -86,4 +86,5 @@ $scripts = <<<HTML
 })();
 </script>
 HTML;
+ptVisite('admin-carte');
 ptAdminFoot($scripts);

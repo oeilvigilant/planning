@@ -64,4 +64,5 @@ ptAdminHead('Rondes', 'rondes');
         </table>
     </div></div></div>
 </div>
-<?php ptAdminFoot();
+<?php ptVisite('admin-rondes');
+ptAdminFoot();

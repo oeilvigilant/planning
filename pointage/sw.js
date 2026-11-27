@@ -4,7 +4,7 @@
  *   pour pouvoir pointer hors connexion (les pointages partent ensuite) ;
  * - API, espace responsable et portail client : jamais mis en cache.
  */
-var SHELL_CACHE = 'ovpt-shell-v6';
+var SHELL_CACHE = 'ovpt-shell-v7';
 var PAGES_CACHE = 'ovpt-pages';
 var SHELL = [
     './assets/pointage.css',
@@ -12,6 +12,7 @@ var SHELL = [
     './assets/app.js',
     './assets/evenement.js',
     './assets/ronde.js',
+    './assets/visite.js',
     './assets/icons/icon-192.png',
     './offline.html'
 ];

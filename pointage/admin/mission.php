@@ -336,4 +336,5 @@ $scripts = <<<'HTML'
 })();
 </script>
 HTML;
+ptVisite('admin-site');
 ptAdminFoot($scripts);

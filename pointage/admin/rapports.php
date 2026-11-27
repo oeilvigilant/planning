@@ -143,4 +143,5 @@ ptAdminHead('Rapports', 'rapports');
     <?php endforeach; ?>
 </div>
 <?php endif; ?>
-<?php ptAdminFoot();
+<?php ptVisite('admin-rapports');
+ptAdminFoot();

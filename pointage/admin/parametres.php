@@ -162,4 +162,5 @@ ptAdminHead('Paramètres', 'parametres');
     <div class="col-12 text-end"><button class="btn btn-pta px-4 py-2"><i class="fa fa-check me-1"></i>Enregistrer</button></div>
     <?php endif; ?>
 </form>
-<?php ptAdminFoot();
+<?php ptVisite('admin-parametres');
+ptAdminFoot();

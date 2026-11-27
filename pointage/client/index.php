@@ -61,7 +61,7 @@ if ($vue === 'direct'):
     </div>
     <?php endforeach; ?>
     <div class="small text-muted">Mise à jour automatique toutes les minutes · <?= date('d/m/Y H:i') ?></div>
-    <script>setTimeout(function () { location.reload(); }, 60000);</script>
+    <script>setInterval(function () { if (!document.querySelector('.ovv-bulle')) location.reload(); }, 60000);</script>
 
 <?php
 /* ===================== HEURES ===================== */
@@ -219,4 +219,5 @@ else:
     })();
     </script>
 <?php endif;
+ptVisite('client');
 ptClientFoot();

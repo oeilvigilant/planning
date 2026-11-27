@@ -50,4 +50,5 @@ ptAdminHead('Sites', 'sites');
 </table>
 </div>
 </div>
-<?php ptAdminFoot();
+<?php ptVisite('admin-sites');
+ptAdminFoot();

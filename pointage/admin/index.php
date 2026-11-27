@@ -21,11 +21,20 @@ $nbIncidents = (int)$db->query("SELECT COUNT(*) FROM pt_evenements WHERE type = 
 $nbAgentsSansSite = (int)$db->query("SELECT COUNT(*) FROM agents a WHERE a.actif = 1 AND (a.statut_inscription IS NULL OR a.statut_inscription = 'validee')
     AND NOT EXISTS (SELECT 1 FROM mission_agents ma JOIN missions m ON m.id = ma.mission_id AND m.actif = 1 WHERE ma.agent_id = a.id)")->fetchColumn();
 
+$nbSitesRonde = (int)$db->query("SELECT COUNT(DISTINCT pp.mission_id) FROM pt_points pp JOIN missions m ON m.id = pp.mission_id
+    WHERE m.actif = 1 AND pp.actif = 1 AND COALESCE(m.pt_ronde_mode, 'aucune') <> 'aucune'")->fetchColumn();
+$nbPortails = (int)$db->query("SELECT COUNT(*) FROM pt_portails WHERE revoque = 0 AND (expire_le IS NULL OR expire_le >= CURDATE())")->fetchColumn();
+
+// Mise en route, dans l'ordre logique ; « fac » = étape facultative
 $etapes = [
-    ['ok' => $nbGeo > 0, 'titre' => 'Positionner vos sites', 'texte' => "$nbGeo / $nbMissions mission(s) géolocalisée(s)", 'href' => 'missions.php'],
-    ['ok' => $nbActives > 0, 'titre' => 'Inviter vos agents', 'texte' => "$nbActives / $nbAgents agent(s) ont activé l'application" . ($nbInvites ? " · $nbInvites invitation(s) en attente" : ''), 'href' => 'agents.php'],
+    ['ok' => $nbMissions > 0 && $nbGeo >= $nbMissions, 'titre' => 'Créer et positionner vos sites', 'texte' => $nbMissions ? "$nbGeo / $nbMissions site(s) placé(s) sur la carte" : 'Aucun site pour l\'instant', 'href' => 'missions.php'],
+    ['ok' => $nbSitesRonde > 0, 'fac' => true, 'titre' => 'Préparer les rondes', 'texte' => $nbSitesRonde ? "$nbSitesRonde site(s) avec des points de ronde" : 'Dans la fiche du site : mode de ronde, points, étiquettes QR', 'href' => 'missions.php'],
+    ['ok' => $nbActives > 0, 'titre' => 'Inviter vos agents', 'texte' => "$nbActives / $nbAgents agent(s) ont activé l'application" . ($nbInvites ? " · $nbInvites invitation(s) en attente" : ''), 'href' => 'inscriptions.php'],
+    ['ok' => $nbAgents > 0 && !$nbAgentsSansSite, 'titre' => 'Affecter les agents à leurs sites', 'texte' => $nbAgentsSansSite ? "$nbAgentsSansSite agent(s) sans site : ils ne peuvent pas pointer" : 'Un agent ne pointe que sur ses sites', 'href' => 'agents.php'],
+    ['ok' => $nbPortails > 0, 'fac' => true, 'titre' => 'Donner un accès à vos clients', 'texte' => $nbPortails ? "$nbPortails accès client actif(s)" : 'Un lien pour suivre la prestation et signer le rapport', 'href' => 'portails.php'],
     ['ok' => (int)getParam('pointage_rgpd_version', '1') >= 1, 'titre' => 'Vérifier l\'information RGPD', 'texte' => 'Texte affiché aux agents à leur première connexion', 'href' => 'parametres.php'],
 ];
+$nbFaites = count(array_filter($etapes, function ($e) { return $e['ok']; }));
 
 ptAdminHead('Tableau de bord', 'dashboard');
 ?>
@@ -47,14 +56,36 @@ ptAdminHead('Tableau de bord', 'dashboard');
     <a href="evenements.php?type=incident&statut=ouvert&du=<?= date('Y-m-d', strtotime('-60 days')) ?>" class="alert alert-warning d-block small text-decoration-none">
         <i class="fa fa-triangle-exclamation me-1"></i><?= $nbIncidents ?> incident(s) non clos. Voir les événements</a>
 <?php endif; ?>
-<div class="row g-3 mb-3">
+<?php
+// Mise en route : en haut tant que les étapes obligatoires ne sont pas faites, en bas ensuite
+$obligatoiresOk = !array_filter($etapes, function ($e) { return !$e['ok'] && empty($e['fac']); });
+ob_start(); ?>
+<div class="pta-card" data-visite="mise-en-route">
+    <div class="d-flex justify-content-between align-items-center gap-2 mb-1 flex-wrap">
+        <h2 class="mb-0">Mise en route <span class="text-muted fw-normal small">· <?= $nbFaites ?> / <?= count($etapes) ?></span></h2>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-visite-start><i class="fa fa-circle-question me-1"></i>Visite guidée</button>
+    </div>
+    <div class="small text-muted mb-2">À faire dans l'ordre. Chaque étape ouvre la bonne page.</div>
+    <?php foreach ($etapes as $i => $e): $fac = !empty($e['fac']); ?>
+        <a href="<?= h($e['href']) ?>" class="d-flex align-items-center gap-3 py-2 text-decoration-none text-reset border-top">
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0 fw-bold"
+                  style="width:34px;height:34px;background:<?= $e['ok'] ? '#dcfce7' : ($fac ? '#f3f4f6' : '#fef3c7') ?>;color:<?= $e['ok'] ? '#166534' : ($fac ? '#6b7280' : '#92400e') ?>">
+                <?= $e['ok'] ? '<i class="fa fa-check"></i>' : ($i + 1) ?></span>
+            <span class="flex-grow-1"><span class="fw-semibold d-block"><?= h($e['titre']) ?><?= $fac ? ' <span class="pta-badge off ms-1">facultatif</span>' : '' ?></span><span class="small text-muted"><?= h($e['texte']) ?></span></span>
+            <i class="fa fa-chevron-right text-muted"></i>
+        </a>
+    <?php endforeach; ?>
+</div>
+<?php $miseEnRoute = ob_get_clean();
+if (!$obligatoiresOk) echo $miseEnRoute; ?>
+<div class="row g-3 mb-3" data-visite="kpi">
     <div class="col-6 col-lg-3"><div class="pta-kpi"><div class="v text-success"><?= count($enPoste) ?></div><div class="l">Agents en poste maintenant</div></div></div>
     <div class="col-6 col-lg-3"><a class="pta-kpi d-block text-decoration-none" href="pointages.php?statut=a_verifier&du=<?= date('Y-m-d', strtotime('-60 days')) ?>"><div class="v <?= $nbVerif ? 'text-danger' : '' ?>"><?= $nbVerif ?></div><div class="l">Pointages à vérifier</div></a></div>
     <div class="col-6 col-lg-3"><a class="pta-kpi d-block text-decoration-none" href="agents.php"><div class="v"><?= $nbActives ?><span class="text-muted fs-6">/<?= $nbAgents ?></span></div><div class="l">Agents équipés<?= $nbInvites ? " · $nbInvites invitation(s) en attente" : '' ?></div></a></div>
     <div class="col-6 col-lg-3"><a class="pta-kpi d-block text-decoration-none" href="missions.php"><div class="v"><?= $nbGeo ?><span class="text-muted fs-6">/<?= $nbMissions ?></span></div><div class="l">Sites géolocalisés</div></a></div>
 </div>
 
-<div class="pta-card">
+<div class="pta-card" data-visite="en-poste">
     <div class="d-flex justify-content-between align-items-center mb-2">
         <h2 class="mb-0"><span class="text-success">●</span> En poste maintenant</h2>
         <a class="small" href="pointages.php">Tous les pointages</a>
@@ -76,22 +107,13 @@ ptAdminHead('Tableau de bord', 'dashboard');
 <div class="alert alert-warning small"><i class="fa fa-triangle-exclamation me-1"></i><?= $nbAgentsSansSite ?> agent(s) actif(s) ne sont affectés à aucun site : ils ne pourront pas pointer. <a href="agents.php">Voir les agents</a></div>
 <?php endif; ?>
 
-<div class="pta-card">
-    <h2>Mise en route</h2>
-    <?php foreach ($etapes as $i => $e): ?>
-        <a href="<?= h($e['href']) ?>" class="d-flex align-items-center gap-3 py-2 text-decoration-none text-reset <?= $i ? 'border-top' : '' ?>">
-            <span class="d-inline-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
-                  style="width:34px;height:34px;background:<?= $e['ok'] ? '#dcfce7' : '#fef3c7' ?>;color:<?= $e['ok'] ? '#166534' : '#92400e' ?>">
-                <i class="fa <?= $e['ok'] ? 'fa-check' : 'fa-hourglass-half' ?>"></i></span>
-            <span class="flex-grow-1"><span class="fw-semibold d-block"><?= h($e['titre']) ?></span><span class="small text-muted"><?= h($e['texte']) ?></span></span>
-            <i class="fa fa-chevron-right text-muted"></i>
-        </a>
-    <?php endforeach; ?>
-</div>
+<?php if ($obligatoiresOk) echo $miseEnRoute; ?>
 
-<div class="pta-card">
+<div class="pta-card" data-visite="lien-agent">
     <h2>Application agent</h2>
     <div class="small text-muted mb-2">Adresse à communiquer à vos agents (ils peuvent l'ajouter à leur écran d'accueil) :</div>
     <div class="pta-link-box"><?= h(ptUrl('')) ?></div>
 </div>
-<?php ptAdminFoot('<script>setTimeout(function () { location.reload(); }, 60000);</script>');
+<?php ptVisite('admin-accueil');
+// Actualisation chaque minute, sauf pendant la visite guidée
+ptAdminFoot('<script>setInterval(function () { if (!document.querySelector(".ovv-bulle")) location.reload(); }, 60000);</script>');

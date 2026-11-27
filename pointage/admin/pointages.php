@@ -353,4 +353,5 @@ document.getElementById('mCorr').addEventListener('show.bs.modal', function (e) 
 });
 </script>
 HTML;
+ptVisite('admin-pointages');
 ptAdminFoot($scripts);
