@@ -16,6 +16,7 @@ function ptVisiteEtapes(string $cle): array {
             ['el' => '[data-visite="mise-en-route"]', 'titre' => 'Par où commencer', 'texte' => 'Suivez ces étapes dans l\'ordre. Chacune ouvre la bonne page et se coche toute seule quand c\'est fait.'],
             ['el' => '[data-visite="kpi"]', 'titre' => 'En un coup d\'œil', 'texte' => 'Agents en poste, pointages à vérifier (retards, hors zone…), agents équipés et sites positionnés. Cliquez sur un chiffre pour voir le détail.'],
             ['el' => '[data-visite="en-poste"]', 'titre' => 'En poste maintenant', 'texte' => 'La liste se met à jour toute seule chaque minute. Un badge rouge signale une anomalie (retard, hors zone…).'],
+            ['el' => '[data-visite="supervision-btn"]', 'titre' => 'Supervision en direct', 'texte' => 'L\'écran de contrôle de tous vos sites actifs, à afficher sur un écran au mur.'],
             ['el' => '[data-visite="cloche"]', 'titre' => 'À traiter', 'texte' => 'La cloche rassemble tout ce qui demande votre action : SOS, poste non couvert, pointage refusé, incident, journée à valider. Elle se met à jour toute seule.'],
             ['opt' => true, 'el' => '#ptaPushBtn', 'titre' => 'Recevoir les alertes', 'texte' => 'Activez les alertes sur cet ordinateur ou votre téléphone : vous serez prévenu d\'un SOS ou d\'un poste non pris, même page fermée.'],
             ['el' => '[data-visite="lien-agent"]', 'titre' => 'L\'adresse des agents', 'texte' => 'C\'est l\'application que vos agents ouvrent sur leur téléphone. Le plus simple : les inviter depuis la page Agents, ils reçoivent un lien personnel.'],
@@ -86,6 +87,13 @@ function ptVisiteEtapes(string $cle): array {
         'admin-rapports' => [
             ['el' => 'form.pta-card[method="get"]:not(#pdfH)', 'titre' => 'Les heures', 'texte' => 'Choisissez la période : les heures sont totalisées par site et par agent.'],
             ['opt' => true, 'el' => '[data-bs-target="#pdfH"]', 'titre' => 'Les PDF', 'texte' => 'Rapport client (prestations, événements) ou relevé d\'heures, à télécharger ou envoyer.'],
+            $guide,
+        ],
+        'admin-supervision' => [
+            ['el' => '[data-visite="sv-totaux"]', 'titre' => 'Supervision en direct', 'texte' => 'L\'écran de contrôle : il se met à jour tout seul toutes les 15 secondes. Idéal sur un écran au mur, en plein écran.'],
+            ['opt' => true, 'el' => '.sv-site', 'titre' => 'Un bloc par site', 'texte' => "Rouge : alerte (SOS, poste non couvert, sans réponse…). Orange : à surveiller. Vert : tout va bien.\nPrésents / prévus, couverture du jour, agents en poste et ligne de la journée. Touchez une alerte pour l'ouvrir."],
+            ['el' => '[data-visite="sv-fil"]', 'titre' => 'Le fil d\'activité', 'texte' => 'Prises et fins de service, incidents, main courante : les nouveautés arrivent en haut.'],
+            ['el' => '[data-sv-son]', 'titre' => 'Son et plein écran', 'texte' => 'Activez le son pour un signal à chaque nouvelle alerte rouge, puis passez en plein écran.'],
             $guide,
         ],
         'admin-couverture' => [

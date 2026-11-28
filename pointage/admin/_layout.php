@@ -56,6 +56,8 @@ function ptAdminHead(string $title, string $active = '', string $extraHead = '')
         <?php endforeach; ?>
     </nav>
     <div class="pta-user">
+        <a class="btn btn-sm <?= $active === 'supervision' ? 'btn-warning' : 'btn-outline-light' ?>" href="<?= h(ptUrl('admin/supervision.php')) ?>" title="Supervision en direct (écran)" data-visite="supervision-btn">
+            <i class="fa fa-tv"></i><span class="d-none d-xxl-inline ms-1">Supervision</span></a>
         <div class="dropdown" data-visite="cloche">
             <button type="button" class="btn btn-sm btn-outline-light position-relative pta-cloche" id="ptaCloche" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="À traiter">
                 <i class="fa fa-bell"></i><span class="pta-cloche-n" hidden>0</span></button>
