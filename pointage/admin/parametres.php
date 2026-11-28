@@ -158,6 +158,11 @@ ptAdminHead('Paramètres', 'parametres');
             <div class="pta-link-box mb-2"><?= h(ptUrl('cron.php?cle=' . getParam('pointage_cron_cle', ''))) ?></div>
             <div class="small text-muted">LWS : Espace client → votre hébergement → <strong>Tâches planifiées (Cron)</strong> → ajouter, fréquence « toutes les 5 minutes », type URL. Ou gratuitement sur <strong>cron-job.org</strong>. Sans cela, les rappels partent seulement quand quelqu'un utilise l'outil.</div>
         </div>
+        <div class="pta-card">
+            <h2><i class="fa fa-wand-magic-sparkles me-1 text-warning"></i> Mode démonstration</h2>
+            <div class="small text-muted mb-2">Chargez des données fictives réalistes pour présenter l'outil à un prospect, puis supprimez-les en un clic.</div>
+            <a class="btn btn-sm btn-outline-secondary" href="demo.php"><i class="fa fa-play me-1"></i><?= ptDemoActif() ? 'Démonstration chargée : gérer' : 'Ouvrir le mode démonstration' ?></a>
+        </div>
     </div>
     <?php if (ptAdminCan('edit')): ?>
     <div class="col-12 text-end"><button class="btn btn-pta px-4 py-2"><i class="fa fa-check me-1"></i>Enregistrer</button></div>

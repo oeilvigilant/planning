@@ -12,6 +12,7 @@ function ptAdminHead(string $title, string $active = '', string $extraHead = '')
             'evenements' => ['evenements.php', 'fa-triangle-exclamation', 'Événements'],
             'rondes'     => ['rondes.php', 'fa-qrcode', 'Rondes'],
             'rapports'   => ['rapports.php', 'fa-chart-column', 'Rapports'],
+            'qualite'    => ['qualite.php', 'fa-award', 'Qualité'],
         ]],
         'gestion' => ['Gestion', [
             'sites'      => ['missions.php', 'fa-location-dot', 'Sites'],
@@ -63,6 +64,9 @@ function ptAdminHead(string $title, string $active = '', string $extraHead = '')
         </form>
     </div>
 </header>
+<?php endif; ?>
+<?php if ($u && ptDemoActif()): ?>
+<div class="text-center small py-1" style="background:#fef3c7;color:#92400e"><i class="fa fa-wand-magic-sparkles me-1"></i>Données de démonstration chargées · <a href="<?= h(ptUrl('admin/demo.php')) ?>" style="color:#92400e;font-weight:600">gérer / supprimer</a></div>
 <?php endif; ?>
 <main class="pta-main container-xl">
 <?php foreach (ptGetFlash() as $f): ?>

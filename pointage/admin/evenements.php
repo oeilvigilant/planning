@@ -68,7 +68,8 @@ ptAdminHead('Événements', 'evenements');
 <?php foreach ($evs as $e):
     [$gLib, $gCls] = ptLibelleGravite($e['gravite']);
     [$sLib, $sCls] = $statuts[$e['statut']];
-    $cat = $e['type'] === 'sos' ? 'SOS' : (ptCategories($e['type'])[$e['categorie']] ?? $e['categorie']);
+    $cat = $e['type'] === 'sos' ? ($e['categorie'] === 'sans_reponse' ? 'Sans réponse (« Êtes-vous OK ? »)' : 'SOS')
+        : (ptCategories($e['type'])[$e['categorie']] ?? $e['categorie']);
     $photos = json_decode((string)$e['photos'], true) ?: [];
     $sosActif = $e['type'] === 'sos' && $e['statut'] !== 'clos';
 ?>

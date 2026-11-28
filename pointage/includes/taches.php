@@ -56,10 +56,16 @@ function ptExecuterTaches(?int $now = null): array {
             }
         }
 
+        // 1 bis. Travailleur isolé : demandes « Êtes-vous OK ? » et alertes sans réponse
+        $nOk = ptOkPlanifier($now);
+        $nAl = ptOkEscalader($now);
+        if ($nOk) $log[] = "$nOk contrôle(s) « Êtes-vous OK ? » envoyé(s)";
+        if ($nAl) $log[] = "$nAl alerte(s) sans réponse";
+
         // 2. Services en cours : fin oubliée
         $ouverts = $db->query("SELECT s.id, s.agent_id, s.prevu_fin, s.debut_reel, a.prenom, a.nom, m.nom AS site_nom
             FROM pt_services s JOIN agents a ON a.id = s.agent_id JOIN missions m ON m.id = s.mission_id
-            WHERE s.fin_retenu IS NULL AND s.statut <> 'annule'")->fetchAll();
+            WHERE s.fin_retenu IS NULL AND s.statut <> 'annule' AND m.pt_demo = 0")->fetchAll();
         foreach ($ouverts as $s) {
             if ($s['prevu_fin']) {
                 $f = strtotime($s['prevu_fin']);
@@ -83,7 +89,7 @@ function ptExecuterTaches(?int $now = null): array {
         $marge = max(0, (int)getParam('pointage_ronde_marge_min', '15'));
         $rs = $db->query("SELECT s.id, s.agent_id, s.mission_id, s.debut_reel, a.prenom, a.nom, m.nom AS site_nom, m.pt_ronde_freq_min AS freq
             FROM pt_services s JOIN agents a ON a.id = s.agent_id JOIN missions m ON m.id = s.mission_id
-            WHERE s.fin_retenu IS NULL AND s.statut <> 'annule' AND m.pt_ronde_freq_min > 0 AND m.pt_ronde_mode <> 'aucune'
+            WHERE s.fin_retenu IS NULL AND s.statut <> 'annule' AND m.pt_demo = 0 AND m.pt_ronde_freq_min > 0 AND m.pt_ronde_mode <> 'aucune'
               AND EXISTS (SELECT 1 FROM pt_points p WHERE p.mission_id = m.id AND p.actif = 1)")->fetchAll();
         foreach ($rs as $s) {
             $freq = (int)$s['freq'] * 60;

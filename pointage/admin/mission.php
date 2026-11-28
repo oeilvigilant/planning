@@ -81,6 +81,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!isset(ptModesRonde()[$mode])) $mode = 'aucune';
         $db->prepare("UPDATE missions SET pt_ronde_freq_min = ?, pt_ronde_mode = ?, pt_whatsapp_groupe = ? WHERE id = ?")
            ->execute([$mode === 'aucune' ? 0 : $freq, $mode, ptLienGroupeWhatsapp((string)($_POST['pt_whatsapp_groupe'] ?? '')), $id]);
+        // Travailleur isolé : « Êtes-vous OK ? »
+        $okF = (int)($_POST['pt_ok_freq_min'] ?? 0);
+        $okD = (int)($_POST['pt_ok_delai_min'] ?? 5);
+        if (!isset(ptOkFrequences()[$okF])) $okF = 0;
+        if (!isset(ptOkDelais()[$okD])) $okD = 5;
+        $db->prepare("UPDATE missions SET pt_ok_freq_min = ?, pt_ok_delai_min = ? WHERE id = ?")->execute([$okF, $okD, $id]);
         // Photo ou validation simple sans point défini : un point unique « Ronde du site »
         if (in_array($mode, ['photo', 'simple'], true) && !ptPointsSite($id)) {
             $db->prepare("INSERT INTO pt_points (mission_id, nom, code, ordre) VALUES (?, 'Ronde du site', ?, 1)")->execute([$id, ptGenererCodePoint()]);
@@ -223,6 +229,25 @@ ptAdminHead($isNew ? 'Nouveau site' : 'Site — ' . $m['nom'], 'sites', $extraHe
             <?php else: ?>
                 <div class="small text-muted mt-2">Vous pourrez ajouter les points de ronde après la création du site.</div>
             <?php endif; ?>
+        </div>
+        <div class="pta-card">
+            <h2><i class="fa fa-user-shield me-1 text-warning"></i> Travailleur isolé — « Êtes-vous OK ? »</h2>
+            <?php $okF = (int)($m['pt_ok_freq_min'] ?? 0); $okD = (int)($m['pt_ok_delai_min'] ?? 5); ?>
+            <div class="row g-2">
+                <div class="col-7">
+                    <label class="form-label small fw-semibold" for="okf">Demander à l'agent en service</label>
+                    <select class="form-select" id="okf" name="pt_ok_freq_min">
+                        <?php foreach (ptOkFrequences() as $k => $l): ?><option value="<?= $k ?>" <?= $okF === $k ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-5">
+                    <label class="form-label small fw-semibold" for="okd">Délai pour répondre</label>
+                    <select class="form-select" id="okd" name="pt_ok_delai_min">
+                        <?php foreach (ptOkDelais() as $k => $l): ?><option value="<?= $k ?>" <?= $okD === $k ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+            <div class="small text-muted mt-2">L'agent reçoit une notification et répond « Je vais bien » ou « J'ai besoin d'aide ». Sans réponse dans le délai, vous êtes alerté comme pour un SOS (notification + e-mail), avec sa dernière position connue.</div>
         </div>
         <div class="pta-card">
             <h2><i class="fa fa-clipboard-list me-1 text-warning"></i> Consignes du poste</h2>

@@ -52,6 +52,15 @@ ptHead('Accueil');
     <a class="pt-icon-btn" href="#menu" data-bs-toggle="offcanvas" data-bs-target="#ptMenu" aria-label="Menu"><i class="fa fa-bars"></i></a>
 </div>
 
+<div class="pt-card pt-ok" data-pt-ok data-api="<?= h(ptUrl('api/ok.php')) ?>" hidden role="alertdialog" aria-labelledby="ptOkTitre">
+    <div class="pt-ok-titre" id="ptOkTitre"><i class="fa fa-user-shield"></i> Êtes-vous OK ?</div>
+    <div class="pt-small" data-ok-texte style="margin:6px 0 14px"></div>
+    <button type="button" class="pt-btn pt-btn-green" data-ok-rep="ok"><i class="fa fa-circle-check"></i> Je vais bien</button>
+    <button type="button" class="pt-btn pt-btn-red" data-ok-rep="aide" style="margin-top:10px"><i class="fa fa-bell"></i> J'ai besoin d'aide</button>
+    <div class="pt-small" data-ok-status style="margin-top:10px;min-height:1.2em;font-weight:600"></div>
+</div>
+<div class="pt-muted pt-small" data-pt-ok-info hidden style="text-align:center;margin:-4px 0 12px"></div>
+
 <div class="pt-alert pt-alert-info" data-pt-queue style="display:none"></div>
 
 <div class="pt-card pt-pointage" style="text-align:center"
@@ -228,4 +237,4 @@ if ($nbPoints):
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <?php ptVisite('agent-accueil');
-ptFoot(['assets/app.js']);
+ptFoot(['assets/app.js', 'assets/ok.js']);

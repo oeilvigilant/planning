@@ -12,7 +12,7 @@
  * s'exécute qu'une fois.
  */
 
-const PT_SCHEMA_VERSION = 8;
+const PT_SCHEMA_VERSION = 10;
 
 function ensurePointageSchema(): void {
     static $done = false;
@@ -358,6 +358,36 @@ function ensurePointageSchema(): void {
             'statut_inscription' => "VARCHAR(20) DEFAULT NULL",
             'pt_inscription_id'  => "INT DEFAULT NULL",
         ]);
+    }
+
+    if ($current < 9) {
+        // Travailleur isolé : contrôle « Êtes-vous OK ? » périodique pendant le service (0 = désactivé)
+        ptAddColumns($db, 'missions', [
+            'pt_ok_freq_min'  => "INT NOT NULL DEFAULT 0",
+            'pt_ok_delai_min' => "INT NOT NULL DEFAULT 5",
+        ]);
+        $db->exec("CREATE TABLE IF NOT EXISTS pt_ok_controles (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            service_id INT NOT NULL,
+            agent_id INT NOT NULL,
+            mission_id INT NOT NULL,
+            demande_le DATETIME NOT NULL,
+            echeance DATETIME NOT NULL,
+            repondu_le DATETIME DEFAULT NULL,
+            statut VARCHAR(15) NOT NULL DEFAULT 'attente',
+            lat DECIMAL(10,7) DEFAULT NULL,
+            lng DECIMAL(10,7) DEFAULT NULL,
+            evenement_id INT DEFAULT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_service (service_id, demande_le),
+            INDEX idx_statut (statut, echeance),
+            INDEX idx_mission (mission_id, demande_le)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+
+    if ($current < 10) {
+        // Sites de démonstration : ignorés par les tâches automatiques (aucune alerte, aucun e-mail réel)
+        ptAddColumns($db, 'missions', ['pt_demo' => "TINYINT(1) NOT NULL DEFAULT 0"]);
     }
 
     setParam('pointage_schema_version', (string)PT_SCHEMA_VERSION);
