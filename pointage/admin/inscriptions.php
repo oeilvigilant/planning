@@ -22,8 +22,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($nomSite === '') $siteId = null;
         }
         if ($libelle === '') $libelle = $siteId ? 'Inscription — ' . $nomSite : 'Inscription des agents';
-        $db->prepare("INSERT INTO pt_inscriptions (token, libelle, mission_id, validation, expire_le, max_util, created_by) VALUES (?,?,?,?,?,?,?)")
-           ->execute([bin2hex(random_bytes(16)), mb_substr($libelle, 0, 150), $siteId, isset($_POST['validation']) ? 1 : 0,
+        $typeA = isset(ptTypesAgent()[$_POST['type_agent'] ?? '']) ? $_POST['type_agent'] : null;
+        $db->prepare("INSERT INTO pt_inscriptions (token, libelle, mission_id, type_agent, validation, expire_le, max_util, created_by) VALUES (?,?,?,?,?,?,?,?)")
+           ->execute([bin2hex(random_bytes(16)), mb_substr($libelle, 0, 150), $siteId, $typeA, isset($_POST['validation']) ? 1 : 0,
                       in_array($jours, [1, 7, 30, 90], true) ? date('Y-m-d H:i:s', strtotime("+$jours days")) : null,
                       $max > 0 ? min($max, 500) : null, $user['id'] ?? null]);
         ptFlash('success', 'Lien d\'inscription créé. Envoyez-le à vos agents ci-dessous.');
@@ -121,7 +122,11 @@ ptAdminHead('Liens d\'inscription', 'agents');
         <label class="form-label small fw-semibold mt-2" for="site">Affecter au site</label>
         <select class="form-select form-select-sm" id="site" name="mission_id">
             <option value="">— Aucun (j'affecterai plus tard) —</option>
-            <?php foreach ($sites as $s): ?><option value="<?= (int)$s['id'] ?>"><?= h($s['nom']) ?></option><?php endforeach; ?>
+            <?php $pre = (int)($_GET['mission'] ?? 0); foreach ($sites as $s): ?><option value="<?= (int)$s['id'] ?>" <?= $pre === (int)$s['id'] ? 'selected' : '' ?>><?= h($s['nom']) ?></option><?php endforeach; ?>
+        </select>
+        <label class="form-label small fw-semibold mt-2" for="ta">Type d'agent</label>
+        <select class="form-select form-select-sm" id="ta" name="type_agent">
+            <?php foreach (ptTypesAgent() as $k => $l): ?><option value="<?= $k ?>"><?= h($l) ?></option><?php endforeach; ?>
         </select>
         <div class="row g-2 mt-1">
             <div class="col-7"><label class="form-label small fw-semibold" for="jours">Valable</label>

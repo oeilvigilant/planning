@@ -44,20 +44,29 @@ function ptTraiterPointage(array $agent, array $p, ?int $now = null): array {
         if ($ouvert) {
             return ptErr(409, 'Vous êtes déjà en service depuis ' . date('H\hi', strtotime($ouvert['debut_reel'])) . ' (' . $ouvert['mission_nom'] . ').', ['etat' => 'en_service']);
         }
-        // Site : choisi par l'agent, sinon vacation planifiée, sinon son site unique
+        // Site : choisi par l'agent parmi ses missions en cours (indépendant du planning)
         $ids = array_map('intval', array_column(ptSitesAgent($agentId), 'id'));
+        $dispo = ptSitesAgentDispo($agentId, $ts);
         $missionId = (int)($p['mission_id'] ?? 0);
+        if (!$missionId && count($dispo) === 1) $missionId = (int)$dispo[0]['id'];
+        $refus = function (string $motifAdmin, string $msgAgent) use ($agent, &$missionId, $lat, $lng, $ts) {
+            ptTentativeHorsMission($agent, $missionId, $motifAdmin, $lat, $lng, $ts);
+            return ptErr(403, $msgAgent . ' Contactez votre responsable.', ['hors_mission' => true, 'contacter' => true]);
+        };
         if (!$missionId) {
-            $vc = ptVacationCourante($agentId, $ts);
-            if ($vc && $ts >= strtotime($vc['debut_dt']) - 3 * 3600) $missionId = (int)$vc['mission_id'];
-            elseif (count($ids) === 1) $missionId = $ids[0];
+            if (!$dispo) return $refus('aucune mission en cours pour cet agent.', 'Vous n\'avez aucune mission en cours : vous ne pouvez pas pointer.');
+            return ptErr(422, 'Choisissez votre site avant de pointer.', ['choisir_site' => true]);
         }
-        if (!$missionId) return ptErr(422, 'Choisissez votre site avant de pointer.', ['choisir_site' => true]);
-        $vac = ptVacationPourPrise($agentId, $missionId, $ts);
-        if (!in_array($missionId, $ids, true) && !$vac) return ptErr(403, 'Vous n\'êtes pas affecté à ce site.');
-
         $site = ptSite($missionId);
-        if (!$site || !(int)$site['actif']) return ptErr(403, 'Ce site n\'est plus actif.');
+        if (!$site) return ptErr(404, 'Site introuvable.');
+        if (!in_array($missionId, $ids, true)) return $refus('agent non affecté à ce site.', 'Vous n\'êtes pas affecté au site « ' . $site['nom'] . ' ».');
+        $etatM = ptEtatMission($site, $ts);
+        if ($etatM !== 'en_cours') {
+            $txt = ['a_venir' => 'commence ' . ptPeriodeTexte($site), 'terminee' => 'est terminée (' . ptPeriodeTexte($site) . ')', 'inactive' => 'est désactivée'][$etatM];
+            return $refus("mission « {$site['nom']} » $txt.", 'La mission « ' . $site['nom'] . ' » ' . $txt . '.');
+        }
+        // Heure prévue : créneau des besoins du site (pas le planning)
+        $vac = ptPostePourPrise($missionId, $ts, $agent['pt_type_agent'] ?? null);
         [$retenu, $ecart] = ptAppliquerTolerance($reel, $vac['debut_dt'] ?? null);
         [$dist, $horsZone] = ptControleZone($site, $lat, $lng);
 

@@ -80,9 +80,9 @@ function ptInscrireAgent(array $i, array $d): array {
             return ['ok' => false, 'errors' => ['Ce lien a atteint son nombre maximum d\'inscriptions.']];
         }
         $matricule = ptGenererMatricule($sexe);
-        $db->prepare("INSERT INTO agents (nom, prenom, sexe, telephone, email, matricule, actif, statut_inscription, pt_inscription_id)
-            VALUES (?,?,?,?,?,?,?,?,?)")
-           ->execute([$nom, $prenom, $sexe, $tel, $email ?: null, $matricule, $attente ? 0 : 1, $attente ? 'en_attente' : 'validee', $i['id']]);
+        $db->prepare("INSERT INTO agents (nom, prenom, sexe, telephone, email, matricule, actif, statut_inscription, pt_inscription_id, pt_type_agent)
+            VALUES (?,?,?,?,?,?,?,?,?,?)")
+           ->execute([$nom, $prenom, $sexe, $tel, $email ?: null, $matricule, $attente ? 0 : 1, $attente ? 'en_attente' : 'validee', $i['id'], $i['type_agent'] ?? null]);
         $agentId = (int)$db->lastInsertId();
         if ($i['mission_id']) {
             $db->prepare("INSERT IGNORE INTO mission_agents (mission_id, agent_id) VALUES (?, ?)")->execute([$i['mission_id'], $agentId]);

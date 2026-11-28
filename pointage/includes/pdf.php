@@ -92,12 +92,12 @@ function ptRapportClientPdf(array $p, string $du, string $au, ?array $sections =
     $db = getDB();
     $in = implode(',', array_map('intval', $p['mission_ids']));
     $sites = $db->query("SELECT id, nom FROM missions WHERE id IN ($in) ORDER BY nom")->fetchAll();
-    $st = $db->prepare("SELECT s.*, a.prenom, a.nom, m.nom AS site_nom FROM pt_services s JOIN agents a ON a.id = s.agent_id JOIN missions m ON m.id = s.mission_id
+    $st = $db->prepare("SELECT s.*, a.prenom, a.nom, a.matricule, a.pt_type_agent, m.nom AS site_nom FROM pt_services s JOIN agents a ON a.id = s.agent_id JOIN missions m ON m.id = s.mission_id
         WHERE s.mission_id IN ($in) AND s.statut IN ('ok','valide','a_verifier') AND s.fin_retenu IS NOT NULL AND s.debut_retenu BETWEEN ? AND ? ORDER BY s.debut_retenu");
     $st->execute([$du . ' 00:00:00', $au . ' 23:59:59']);
     $services = $st->fetchAll();
     $total = 0; $parAgent = [];
-    foreach ($services as $s) { $m = ptDureeMin($s); $total += $m; $k = ptNomCourt($s['prenom'], $s['nom']); $parAgent[$k] = ($parAgent[$k] ?? 0) + $m; }
+    foreach ($services as $s) { $m = ptDureeMin($s); $total += $m; $k = ptNomClient($s['prenom'], $s['nom'], $s['matricule'] ?? null, $s['pt_type_agent'] ?? null); $parAgent[$k] = ($parAgent[$k] ?? 0) + $m; }
     arsort($parAgent);
 
     $st = $db->prepare("SELECT pt.nom AS point_nom, m.nom AS site_nom, COUNT(pa.id) n, MIN(pa.scanne_le) premier, MAX(pa.scanne_le) dernier
@@ -109,7 +109,7 @@ function ptRapportClientPdf(array $p, string $du, string $au, ?array $sections =
 
     $evs = []; $mc = [];
     if (!empty($p['voir_evenements'])) {
-        $st = $db->prepare("SELECT e.*, a.prenom, a.nom, m.nom AS site_nom FROM pt_evenements e JOIN agents a ON a.id = e.agent_id LEFT JOIN missions m ON m.id = e.mission_id
+        $st = $db->prepare("SELECT e.*, a.prenom, a.nom, a.matricule, a.pt_type_agent, m.nom AS site_nom FROM pt_evenements e JOIN agents a ON a.id = e.agent_id LEFT JOIN missions m ON m.id = e.mission_id
             WHERE e.mission_id IN ($in) AND e.visible_client = 1 AND e.survenu_le BETWEEN ? AND ? ORDER BY e.survenu_le");
         $st->execute([$du . ' 00:00:00', $au . ' 23:59:59']);
         foreach ($st->fetchAll() as $e) { if ($e['type'] === 'main_courante') $mc[] = $e; else $evs[] = $e; }
@@ -144,7 +144,7 @@ function ptRapportClientPdf(array $p, string $du, string $au, ?array $sections =
 <?php if ($avec('detail')): ?>
 <h2>Détail des vacations</h2>
 <table><tr><th>Date</th><th>Agent</th><th>Site</th><th>Horaires</th><th class="r">Durée</th></tr>
-<?php foreach ($services as $s): ?><tr><td><?= date('d/m', strtotime($s['debut_retenu'])) ?></td><td><?= h(ptNomCourt($s['prenom'], $s['nom'])) ?></td><td><?= h($s['site_nom']) ?></td>
+<?php foreach ($services as $s): ?><tr><td><?= date('d/m', strtotime($s['debut_retenu'])) ?></td><td><?= h(ptNomClient($s['prenom'], $s['nom'], $s['matricule'] ?? null, $s['pt_type_agent'] ?? null)) ?></td><td><?= h($s['site_nom']) ?></td>
     <td><?= date('H\hi', strtotime($s['debut_retenu'])) ?> → <?= date('H\hi', strtotime($s['fin_retenu'])) ?></td><td class="r"><?= ptFormatDuree(ptDureeMin($s)) ?></td></tr><?php endforeach; ?>
 <?php if (!$services): ?><tr><td colspan="5" class="muted">Aucune vacation sur la période.</td></tr><?php endif; ?>
 </table>
@@ -173,7 +173,7 @@ function ptRapportClientPdf(array $p, string $du, string $au, ?array $sections =
 <table><tr><th>Date</th><th>Site</th><th>Entrée</th><th>Agent</th></tr>
 <?php foreach ($mc as $e): ?><tr><td><?= date('d/m H\hi', strtotime($e['survenu_le'])) ?></td><td><?= h((string)$e['site_nom']) ?></td>
     <td><strong><?= h(ptCategories('main_courante')[$e['categorie']] ?? $e['categorie']) ?></strong> — <?= nl2br(h((string)$e['description'])) ?></td>
-    <td><?= h(ptNomCourt($e['prenom'], $e['nom'])) ?></td></tr><?php endforeach; ?>
+    <td><?= h(ptNomClient($e['prenom'], $e['nom'], $e['matricule'] ?? null, $e['pt_type_agent'] ?? null)) ?></td></tr><?php endforeach; ?>
 <?php if (!$mc): ?><tr><td colspan="4" class="muted">Aucune entrée sur la période.</td></tr><?php endif; ?>
 </table>
 <?php endif; ?>

@@ -36,8 +36,11 @@
         if (!queueEl) return;
         var n = readQueue().length;
         queueEl.style.display = n ? 'block' : 'none';
-        queueEl.innerHTML = '<i class="fa fa-cloud-arrow-up"></i> ' + n + ' pointage' + (n > 1 ? 's' : '') +
-            ' en attente d\'envoi. Ils partiront automatiquement dès le retour du réseau.';
+        queueEl.innerHTML = '<i class="fa fa-cloud-arrow-up"></i> <strong>' + n + ' pointage' + (n > 1 ? 's' : '') +
+            ' pas encore envoyé' + (n > 1 ? 's' : '') + '</strong> à votre responsable. Envoi automatique dès le retour du réseau.' +
+            '<br><button type="button" class="pt-btn pt-btn-gold" data-pt-renvoyer style="margin-top:8px;padding:8px"><i class="fa fa-rotate"></i> Envoyer maintenant</button>';
+        var b = queueEl.querySelector('[data-pt-renvoyer]');
+        if (b) b.onclick = function () { b.disabled = true; b.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Envoi…'; if (typeof sync === 'function') sync(); setTimeout(renderQueue, 4000); };
     }
 
     /* ---------- Affichage de l'état ---------- */
@@ -173,7 +176,8 @@
             } else if (res._http === 403 && res.rgpd) {
                 location.href = document.body.getAttribute('data-base') + '/rgpd.php';
             } else {
-                status(res.message || 'Pointage refusé.', 'err');
+                var tel = (document.querySelector('[data-pt-sos]') || { getAttribute: function () { return ''; } }).getAttribute('data-tel');
+                status((res.message || 'Pointage refusé.') + (res.contacter && tel ? '<br><a class="pt-btn pt-btn-gold" style="margin-top:10px" href="tel:' + tel + '"><i class="fa fa-phone"></i> Appeler mon responsable</a>' : ''), 'err');
                 toast(res.message || 'Pointage refusé.', 'danger');
                 if (res.etat) setEtat(res.etat);
             }
@@ -309,9 +313,17 @@
         syncing = true;
         var item = q[0];
         send(item).then(function (res) {
-            if (res.ok || (res._http >= 400 && res._http < 500 && res._http !== 401 && res._http !== 403)) {
+            // Refus définitif (hors mission, non affecté…) : on le retire et on le dit, sinon il resterait bloqué en silence.
+            // On garde seulement les cas qui se règlent en se reconnectant (401) ou en acceptant le RGPD.
+            if (res.ok || (res._http >= 400 && res._http < 500 && res._http !== 401 && !res.rgpd)) {
                 q.shift(); writeQueue(q);
-                if (!res.ok) toast('Un pointage hors connexion a été refusé : ' + res.message, 'danger');
+                if (!res.ok) {
+                    toast('Un pointage gardé sur le téléphone a été refusé : ' + res.message, 'danger');
+                    status(res.message || 'Pointage refusé.', 'err');
+                    syncing = false;
+                    setTimeout(function () { location.reload(); }, 5000);
+                    return;
+                }
                 syncing = false;
                 if (q.length) sync(); else { toast('Pointages hors connexion envoyés.', 'success'); setTimeout(function () { location.reload(); }, 2000); }
             } else {

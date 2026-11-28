@@ -12,15 +12,18 @@ if ($isNew) {
           'pt_adresse' => '', 'pt_latitude' => '', 'pt_longitude' => '', 'pt_rayon_m' => (int)getParam('pointage_rayon_defaut_m', '200'),
           'pt_responsable_nom' => '', 'pt_responsable_tel' => '', 'pt_responsable_whatsapp' => '', 'pt_consignes' => ''];
     $mesAgents = [];
+    $m += ['pt_date_debut' => date('Y-m-d'), 'pt_date_fin' => null];
+    $postes = [['type_agent' => 'ads', 'nb' => 1, 'heure_debut' => '00:00:00', 'heure_fin' => '00:00:00', 'jours' => '1234567']];
 } else {
     $m = ptSite($id);
     if (!$m) { ptFlash('danger', 'Site introuvable.'); ptRedirect('admin/missions.php'); }
     $st = $db->prepare("SELECT agent_id FROM mission_agents WHERE mission_id = ?");
     $st->execute([$id]);
     $mesAgents = array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
+    $postes = ptPostes($id);
 }
 $clients = $db->query("SELECT id, nom FROM clients ORDER BY nom")->fetchAll();
-$agents  = $db->query("SELECT id, nom, prenom, matricule FROM agents
+$agents  = $db->query("SELECT id, nom, prenom, matricule, pt_type_agent FROM agents
     WHERE actif = 1 AND (statut_inscription IS NULL OR statut_inscription = 'validee') ORDER BY nom, prenom")->fetchAll();
 
 $errors = [];
@@ -43,6 +46,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $choisis  = array_values(array_intersect(array_map('intval', (array)($_POST['agents'] ?? [])), $agentIds));
 
     if ($nom === '') $errors[] = 'Le nom du site est obligatoire.';
+    // Période de mission (= dates d'affectation des agents)
+    $dDeb = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['pt_date_debut'] ?? '') ? $_POST['pt_date_debut'] : null;
+    $dFin = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['pt_date_fin'] ?? '') ? $_POST['pt_date_fin'] : null;
+    if (!$dDeb) $errors[] = 'Indiquez la date de début de la mission.';
+    if ($dDeb && $dFin && $dFin < $dDeb) $errors[] = 'La date de fin de mission est avant la date de début.';
+    // Besoins : postes[i][type|nb|debut|fin|h24|j[]]
+    $postes = [];
+    foreach ((array)($_POST['postes'] ?? []) as $pp) {
+        if (!is_array($pp)) continue;
+        $type = isset(ptTypesAgent()[$pp['type'] ?? '']) ? $pp['type'] : 'ads';
+        $nb = max(1, min(50, (int)($pp['nb'] ?? 1)));
+        $h24 = !empty($pp['h24']);
+        $hd = preg_match('/^\d{2}:\d{2}$/', $pp['debut'] ?? '') ? $pp['debut'] : null;
+        $hf = preg_match('/^\d{2}:\d{2}$/', $pp['fin'] ?? '') ? $pp['fin'] : null;
+        $jours = implode('', array_values(array_intersect(['1', '2', '3', '4', '5', '6', '7'], array_map('strval', (array)($pp['j'] ?? [])))));
+        if ($h24) { $hd = $hf = '00:00'; }
+        if (!$hd || !$hf) { $errors[] = 'Besoin « ' . ptTypeLibelle($type) . ' » : indiquez les heures, ou cochez 24 h/24.'; continue; }
+        if ($jours === '') { $errors[] = 'Besoin « ' . ptTypeLibelle($type) . ' » : choisissez au moins un jour.'; continue; }
+        $postes[] = ['type_agent' => $type, 'nb' => $nb, 'heure_debut' => $hd . ':00', 'heure_fin' => $hf . ':00', 'jours' => $jours];
+    }
     if ($lat !== '' || $lng !== '') {
         if (!is_numeric($lat) || !is_numeric($lng) || abs((float)$lat) > 90 || abs((float)$lng) > 180) {
             $errors[] = 'Position GPS invalide. Recherchez l\'adresse ou cliquez sur la carte.';
@@ -92,6 +115,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->prepare("INSERT INTO pt_points (mission_id, nom, code, ordre) VALUES (?, 'Ronde du site', ?, 1)")->execute([$id, ptGenererCodePoint()]);
         }
 
+        // Mission : période, site géré par l'outil, besoins
+        $db->prepare("UPDATE missions SET pt_date_debut = ?, pt_date_fin = ?, pt_gere = 1 WHERE id = ?")->execute([$dDeb, $dFin, $id]);
+        $db->prepare("DELETE FROM pt_postes WHERE mission_id = ?")->execute([$id]);
+        $insP = $db->prepare("INSERT INTO pt_postes (mission_id, type_agent, nb, heure_debut, heure_fin, jours) VALUES (?,?,?,?,?,?)");
+        foreach ($postes as $pp) $insP->execute([$id, $pp['type_agent'], $pp['nb'], $pp['heure_debut'], $pp['heure_fin'], $pp['jours']]);
+
         // Affectations : seuls les agents actifs listés ici sont concernés
         if ($agentIds) {
             $db->prepare("DELETE FROM mission_agents WHERE mission_id = ? AND agent_id IN (" . implode(',', $agentIds) . ")")->execute([$id]);
@@ -106,7 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $m = array_merge($m, [
         'nom' => $nom, 'client_id' => $clientId, 'actif' => $actif, 'pt_adresse' => $adresse, 'pt_latitude' => $lat, 'pt_longitude' => $lng,
         'pt_rayon_m' => $rayon, 'pt_responsable_nom' => $respNom, 'pt_responsable_tel' => $respTel,
-        'pt_responsable_whatsapp' => $respWa, 'pt_consignes' => $consignes,
+        'pt_responsable_whatsapp' => $respWa, 'pt_consignes' => $consignes, 'pt_date_debut' => $dDeb, 'pt_date_fin' => $dFin,
     ]);
     $mesAgents = $choisis;
 }
@@ -120,6 +149,15 @@ ptAdminHead($isNew ? 'Nouveau site' : 'Site — ' . $m['nom'], 'sites', $extraHe
         <a href="missions.php" class="text-muted small text-decoration-none"><i class="fa fa-arrow-left me-1"></i>Sites</a>
         <h1><?= $isNew ? 'Nouveau site' : h($m['nom']) ?></h1>
     </div>
+    <?php if (!$isNew): $res = ptPostesResume($id); [$eLib, $eCls] = ptEtatMissionBadge(ptEtatMission($m)); ?>
+    <div class="d-flex flex-wrap gap-2 align-items-center" data-visite="site-resume">
+        <span class="pta-badge <?= $eCls ?>"><?= h($eLib) ?> · <?= h(ptPeriodeTexte($m)) ?></span>
+        <span class="pta-badge off"><i class="fa fa-users me-1"></i><?= count($mesAgents) ?> agent(s) affecté(s)</span>
+        <span class="pta-badge off"><i class="fa fa-clock me-1"></i><?= (int)$res['heures_semaine'] ?> h / semaine prévues</span>
+        <?php foreach ($res['types'] as $t => $n): ?><span class="pta-badge wait"><?= (int)$n ?> × <?= h($t) ?></span><?php endforeach; ?>
+        <a class="btn btn-sm btn-outline-secondary" href="couverture.php?site=<?= (int)$id ?>"><i class="fa fa-chart-gantt me-1"></i>Couverture</a>
+    </div>
+    <?php endif; ?>
 </div>
 
 <?php foreach ($errors as $e): ?><div class="alert alert-danger"><?= h($e) ?></div><?php endforeach; ?>
@@ -150,6 +188,45 @@ ptAdminHead($isNew ? 'Nouveau site' : 'Site — ' . $m['nom'], 'sites', $extraHe
             <label class="form-check mt-2"><input class="form-check-input" type="checkbox" name="actif" value="1" <?= $m['actif'] ? 'checked' : '' ?>>
                 <span class="form-check-label">Site actif <span class="text-muted small">(décocher : plus aucun pointage possible sur ce site)</span></span></label>
             <?php endif; ?>
+        </div>
+
+        <div class="pta-card" data-visite="mission-besoins">
+            <h2><i class="fa fa-calendar-check me-1 text-warning"></i> Mission et besoins</h2>
+            <div class="row g-2 mb-2">
+                <div class="col-6 col-md-4"><label class="form-label small fw-semibold" for="dd">Début de mission *</label>
+                    <input class="form-control" type="date" id="dd" name="pt_date_debut" required value="<?= h((string)($m['pt_date_debut'] ?? '')) ?>"></div>
+                <div class="col-6 col-md-4"><label class="form-label small fw-semibold" for="df">Fin de mission</label>
+                    <input class="form-control" type="date" id="df" name="pt_date_fin" value="<?= h((string)($m['pt_date_fin'] ?? '')) ?>"></div>
+                <div class="col-md-4 small text-muted d-flex align-items-end">Les agents affectés ne peuvent pointer que pendant cette période. Sans date de fin : mission permanente.</div>
+            </div>
+            <label class="form-label small fw-semibold mb-1">Besoins du site <span class="text-muted fw-normal">(ex. 2 ADS 24 h/24 + 1 cynophile de nuit)</span></label>
+            <div data-postes>
+                <?php foreach (array_values($postes) as $i => $p): $h24 = ptPosteMinutes($p) === 1440; ?>
+                <div class="border rounded-3 p-2 mb-2 pta-poste" data-poste>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-3 col-md-2"><label class="form-label small mb-0">Agents</label>
+                            <input class="form-control form-control-sm" type="number" min="1" max="50" name="postes[<?= $i ?>][nb]" value="<?= (int)$p['nb'] ?>"></div>
+                        <div class="col-9 col-md-3"><label class="form-label small mb-0">Type</label>
+                            <select class="form-select form-select-sm" name="postes[<?= $i ?>][type]">
+                                <?php foreach (ptTypesAgent() as $k => $l): ?><option value="<?= $k ?>" <?= $p['type_agent'] === $k ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?>
+                            </select></div>
+                        <div class="col-12 col-md-2"><label class="form-check small mb-1"><input class="form-check-input" type="checkbox" name="postes[<?= $i ?>][h24]" value="1" data-h24 <?= $h24 ? 'checked' : '' ?>> 24 h/24</label></div>
+                        <div class="col-6 col-md-2" data-heures><label class="form-label small mb-0">De</label>
+                            <input class="form-control form-control-sm" type="time" name="postes[<?= $i ?>][debut]" value="<?= h(substr($p['heure_debut'], 0, 5)) ?>"></div>
+                        <div class="col-6 col-md-2" data-heures><label class="form-label small mb-0">À</label>
+                            <input class="form-control form-control-sm" type="time" name="postes[<?= $i ?>][fin]" value="<?= h(substr($p['heure_fin'], 0, 5)) ?>"></div>
+                        <div class="col-12 col-md-1 text-end"><button type="button" class="btn btn-sm btn-outline-danger" data-poste-suppr title="Retirer ce besoin"><i class="fa fa-trash"></i></button></div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-1 mt-2">
+                        <?php foreach (ptJoursCourts() as $j => $lj): ?>
+                            <label class="pta-jour"><input type="checkbox" name="postes[<?= $i ?>][j][]" value="<?= $j ?>" <?= strpos((string)$p['jours'], (string)$j) !== false ? 'checked' : '' ?>><span><?= h($lj) ?></span></label>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <?php endforeach; ?>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-poste-ajout><i class="fa fa-plus me-1"></i>Ajouter un besoin</button>
+            <div class="small text-muted mt-2">Ces besoins servent de prévu : ponctualité des agents et couverture du site (heures couvertes, trous).</div>
         </div>
 
         <div class="pta-card">
@@ -188,10 +265,17 @@ ptAdminHead($isNew ? 'Nouveau site' : 'Site — ' . $m['nom'], 'sites', $extraHe
             <?php foreach ($agents as $ag): ?>
                 <label class="d-flex align-items-center gap-2 py-1" data-ag="<?= h(mb_strtolower($ag['nom'] . ' ' . $ag['prenom'] . ' ' . $ag['matricule'])) ?>">
                     <input class="form-check-input m-0" type="checkbox" name="agents[]" value="<?= (int)$ag['id'] ?>" <?= in_array((int)$ag['id'], $mesAgents, true) ? 'checked' : '' ?>>
-                    <span class="small"><?= h($ag['nom'] . ' ' . $ag['prenom']) ?> <span class="text-muted"><?= h((string)$ag['matricule']) ?></span></span>
+                    <span class="small"><?= h($ag['nom'] . ' ' . $ag['prenom']) ?> <span class="text-muted"><?= h(ptMatriculeAffiche($ag['matricule'])) ?></span>
+                        <span class="pta-badge off ms-1"><?= h(ptTypeLibelle($ag['pt_type_agent'])) ?></span></span>
                 </label>
             <?php endforeach; ?>
             </div>
+            <div class="small text-muted mt-2">Affectés pendant toute la période de mission.</div>
+            <?php if (!$isNew): ?>
+                <a class="btn btn-sm btn-outline-secondary w-100 mt-2" href="inscriptions.php?mission=<?= (int)$id ?>"><i class="fa fa-paper-plane me-1"></i>Inviter de nouveaux agents sur ce site</a>
+            <?php else: ?>
+                <div class="small text-muted mt-1">Après la création, vous pourrez aussi envoyer un lien d'inscription directement affecté à ce site.</div>
+            <?php endif; ?>
         </div>
         <div class="pta-card">
             <h2><i class="fa fa-user-tie me-1 text-warning"></i> Responsable à contacter</h2>
@@ -358,6 +442,29 @@ $scripts = <<<'HTML'
     });
     document.addEventListener('click', function (e) { if (!sug.contains(e.target) && e.target !== adr) sug.classList.add('d-none'); });
     adr.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+})();
+/* Besoins du site : ajout / retrait d'une ligne, 24 h/24 masque les heures */
+(function () {
+    var zone = document.querySelector('[data-postes]');
+    if (!zone) return;
+    function maj(l) { var c = l.querySelector('[data-h24]'); l.querySelectorAll('[data-heures]').forEach(function (h) { h.style.display = c && c.checked ? 'none' : ''; }); }
+    zone.querySelectorAll('[data-poste]').forEach(maj);
+    zone.addEventListener('change', function (e) { if (e.target.matches('[data-h24]')) maj(e.target.closest('[data-poste]')); });
+    zone.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-poste-suppr]'); if (!b) return;
+        if (zone.querySelectorAll('[data-poste]').length > 1) b.closest('[data-poste]').remove();
+    });
+    document.querySelector('[data-poste-ajout]').addEventListener('click', function () {
+        var lignes = zone.querySelectorAll('[data-poste]'), mod = lignes[lignes.length - 1], n = Date.now() % 100000;
+        var c = mod.cloneNode(true);
+        c.querySelectorAll('[name]').forEach(function (i) { i.name = i.name.replace(/postes\[\d+\]/, 'postes[' + n + ']'); });
+        c.querySelector('[data-h24]').checked = false;
+        c.querySelectorAll('input[type=time]').forEach(function (i) { i.value = i.value || ''; });
+        c.querySelector('select').value = 'cynophile';
+        c.querySelectorAll('[data-heures] input')[0].value = '20:00'; c.querySelectorAll('[data-heures] input')[1].value = '08:00';
+        c.classList.add('pta-apparait');
+        zone.appendChild(c); maj(c);
+    });
 })();
 </script>
 HTML;

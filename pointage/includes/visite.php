@@ -16,6 +16,7 @@ function ptVisiteEtapes(string $cle): array {
             ['el' => '[data-visite="mise-en-route"]', 'titre' => 'Par où commencer', 'texte' => 'Suivez ces étapes dans l\'ordre. Chacune ouvre la bonne page et se coche toute seule quand c\'est fait.'],
             ['el' => '[data-visite="kpi"]', 'titre' => 'En un coup d\'œil', 'texte' => 'Agents en poste, pointages à vérifier (retards, hors zone…), agents équipés et sites positionnés. Cliquez sur un chiffre pour voir le détail.'],
             ['el' => '[data-visite="en-poste"]', 'titre' => 'En poste maintenant', 'texte' => 'La liste se met à jour toute seule chaque minute. Un badge rouge signale une anomalie (retard, hors zone…).'],
+            ['el' => '[data-visite="cloche"]', 'titre' => 'À traiter', 'texte' => 'La cloche rassemble tout ce qui demande votre action : SOS, poste non couvert, pointage refusé, incident, journée à valider. Elle se met à jour toute seule.'],
             ['opt' => true, 'el' => '#ptaPushBtn', 'titre' => 'Recevoir les alertes', 'texte' => 'Activez les alertes sur cet ordinateur ou votre téléphone : vous serez prévenu d\'un SOS ou d\'un poste non pris, même page fermée.'],
             ['el' => '[data-visite="lien-agent"]', 'titre' => 'L\'adresse des agents', 'texte' => 'C\'est l\'application que vos agents ouvrent sur leur téléphone. Le plus simple : les inviter depuis la page Agents, ils reçoivent un lien personnel.'],
             $guide,
@@ -27,7 +28,9 @@ function ptVisiteEtapes(string $cle): array {
             $guide,
         ],
         'admin-site' => [
+            ['opt' => true, 'el' => '[data-visite="site-resume"]', 'titre' => 'Le site en un coup d\'œil', 'texte' => 'État de la mission, agents affectés, heures prévues par semaine et types d\'agents demandés.'],
             ['el' => 'h2::Site et client', 'titre' => '1. Le site', 'texte' => 'Nom du site et client concerné.'],
+            ['el' => '[data-visite="mission-besoins"]', 'titre' => 'La mission et ses besoins', 'texte' => "Dates de la mission : les agents affectés ne peuvent pointer que pendant cette période.\nBesoins : par exemple « 2 ADS 24 h/24 » et « 1 Cynophile de 20h à 08h ». Ils servent à mesurer la couverture du site et la ponctualité."],
             ['el' => 'h2::Position du site', 'titre' => '2. La position', 'texte' => 'Tapez une adresse ou un nom de lieu, collez un lien Google Maps, ou cliquez sur la carte. Le périmètre (en mètres) définit la zone où le pointage est accepté sans alerte.'],
             ['el' => 'h2::Agents affectés', 'titre' => '3. Les agents', 'texte' => 'Cochez les agents qui travaillent ici. Seuls eux verront ce site dans leur application.'],
             ['el' => 'h2::Responsable à contacter', 'titre' => '4. Le contact', 'texte' => 'Le numéro que l\'agent appelle (ou contacte sur WhatsApp) depuis son application.'],
@@ -85,6 +88,12 @@ function ptVisiteEtapes(string $cle): array {
             ['opt' => true, 'el' => '[data-bs-target="#pdfH"]', 'titre' => 'Les PDF', 'texte' => 'Rapport client (prestations, événements) ou relevé d\'heures, à télécharger ou envoyer.'],
             $guide,
         ],
+        'admin-couverture' => [
+            ['el' => '[data-visite="cv-legende"]', 'titre' => 'La couverture des sites', 'texte' => "Chaque journée est une ligne de 0 h à 24 h.\nVert : besoin couvert. Orange : partiellement. Rouge : personne alors qu'un agent était prévu.\nDessous, une barre par agent présent ; les ronds sont les événements (cliquez pour les ouvrir)."],
+            ['opt' => true, 'el' => '.pta-onglets', 'titre' => 'Aujourd\'hui ou à valider', 'texte' => 'Vue de tous les sites en direct, ou les journées passées à vérifier.'],
+            ['opt' => true, 'el' => '.cv-actions form', 'titre' => 'Valider une journée', 'texte' => 'Un oubli de pointage ? Corrigez d\'abord les pointages. Puis validez : votre client voit alors la journée et ses éventuels écarts, avec votre explication.'],
+            $guide,
+        ],
         'admin-qualite' => [
             ['el' => '[data-visite="q-filtre"]', 'titre' => 'La période', 'texte' => 'Choisissez les dates et, si besoin, un site. Les raccourcis donnent les 7 ou 30 derniers jours, ou le mois.'],
             ['el' => '[data-visite="q-indice"]', 'titre' => 'L\'indice qualité', 'texte' => 'Une note sur 100 qui résume la prestation : vert à partir de 90, orange à partir de 75. Idéal à montrer à vos clients.'],
@@ -120,6 +129,8 @@ function ptVisiteEtapes(string $cle): array {
         /* ===================== AGENT ===================== */
         'agent-accueil' => [
             ['titre' => 'Bienvenue', 'texte' => 'Voici votre application de pointage. En 30 secondes, voyons comment l\'utiliser.'],
+            ['opt' => true, 'el' => '[data-visite="aucune-mission"]', 'titre' => 'Pas de mission aujourd\'hui', 'texte' => 'Vous ne pouvez pointer que sur un site où vous êtes affecté, pendant sa mission. Une erreur ? Appelez votre responsable avec le bouton.'],
+            ['opt' => true, 'el' => '[data-visite="choix-site"]', 'titre' => 'Étape 1 : votre site', 'texte' => 'Touchez le site où vous travaillez aujourd\'hui. L\'écran de pointage s\'ouvre ensuite.'],
             ['el' => '[data-pt-btn]', 'titre' => 'Prendre et finir son service', 'texte' => 'En arrivant, touchez « Prise de service ». En partant, « Fin de service ». L\'heure et votre position sont enregistrées automatiquement.'],
             ['el' => '[data-pt-gps]', 'titre' => 'Votre position', 'texte' => 'Autorisez la localisation quand le téléphone le demande. Sans réseau, le pointage est gardé et envoyé plus tard.'],
             ['el' => '.pt-actions', 'titre' => 'Contacter et signaler', 'texte' => 'Appelez votre responsable, écrivez-lui sur WhatsApp, signalez un incident avec photo ou notez une main courante.'],
@@ -149,6 +160,7 @@ function ptVisiteEtapes(string $cle): array {
             ['titre' => 'Bienvenue sur votre espace', 'texte' => 'Suivez la prestation de sécurité sur vos sites, en temps réel. Cet espace est en lecture seule.'],
             ['el' => '.cl-tabs a[href*="v=direct"]', 'titre' => 'En direct', 'texte' => 'Les agents actuellement en poste sur vos sites, avec leur heure d\'arrivée.'],
             ['opt' => true, 'el' => '.cl-tabs a[href*="v=heures"]', 'titre' => 'Heures', 'texte' => 'Les heures réalisées sur la période de votre choix, par agent.'],
+            ['el' => '.cl-tabs a[href*="v=couverture"]', 'titre' => 'Couverture', 'texte' => 'La présence des agents sur une ligne de temps, jour par jour, avec les événements. Le détail est affiché une fois la journée vérifiée par votre prestataire.'],
             ['opt' => true, 'el' => '.cl-tabs a[href*="v=evenements"]', 'titre' => 'Main courante', 'texte' => 'Les événements et observations notés par les agents.'],
             ['el' => '.cl-tabs a[href*="v=rapport"]', 'titre' => 'Rapport à signer', 'texte' => 'Le rapport de la période, que vous pouvez valider avec une signature en ligne et imprimer.'],
             $guide,

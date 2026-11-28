@@ -8,16 +8,23 @@ $agent   = ptRequireAgent();
 $agentId = (int)$agent['id'];
 $ouvert  = ptServiceOuvert($agentId);
 $sites   = ptSitesAgent($agentId);
-$vac     = ptVacationCourante($agentId);
+// Missions où l'agent peut pointer aujourd'hui (affecté + période de mission en cours), et missions à venir
+$dispo   = ptSitesAgentDispo($agentId);
+$aVenir  = ptSitesAgentAVenir($agentId);
+$vac     = null;   // le planning n'est plus utilisé : le prévu vient des besoins du site
 
-// Site affiché : celui du service en cours, sinon de la vacation prévue, sinon le site unique
+// Site : celui du service en cours ; sinon le site choisi (étape 1) ; sinon le seul site en mission
 $site = null;
 if ($ouvert) $site = ptSite((int)$ouvert['mission_id']);
-elseif ($vac) $site = ptSite((int)$vac['mission_id']);
-elseif (count($sites) === 1) $site = $sites[0];
-$choixSite = !$ouvert && !$site && count($sites) > 1;
+else {
+    $choix = (int)($_GET['site'] ?? 0);
+    foreach ($dispo as $s) if ((int)$s['id'] === $choix) $site = $s;
+    if (!$site && count($dispo) === 1) $site = $dispo[0];
+}
+$etape = $ouvert ? 'service' : (!$dispo ? 'aucune' : ($site ? 'pointer' : 'choisir'));
+$poste = $site && !$ouvert ? ptPostePourPrise((int)$site['id'], time(), $agent['pt_type_agent'] ?? null) : null;
 
-$contact = ptContact($site ? $site : ($vac ?: null));
+$contact = ptContact($site ?: null);
 $waTexte = 'Bonjour, ici ' . $agent['prenom'] . ' ' . $agent['nom'] . ($site ? ' (' . $site['nom'] . ')' : '') . '. ';
 
 // Heures du mois et derniers services
@@ -63,7 +70,37 @@ ptHead('Accueil');
 
 <div class="pt-alert pt-alert-info" data-pt-queue style="display:none"></div>
 
-<div class="pt-card pt-pointage" style="text-align:center"
+<?php if ($etape === 'aucune'): ?>
+<div class="pt-card pt-anim" style="text-align:center" data-visite="aucune-mission">
+    <i class="fa fa-calendar-xmark" style="font-size:2.6rem;color:var(--pt-gold)"></i>
+    <h2 style="margin:10px 0 6px">Aucune mission en cours</h2>
+    <div class="pt-muted">Vous n'êtes affecté à aucun site en mission aujourd'hui : le pointage n'est pas possible pour le moment.</div>
+    <?php if ($aVenir): ?>
+        <div class="pt-card-label" style="margin-top:16px">Vos prochaines missions</div>
+        <?php foreach ($aVenir as $s): ?>
+            <div class="pt-info-row" style="text-align:left"><i class="fa fa-calendar-day"></i><div><strong><?= h($s['nom']) ?></strong><br><span class="pt-muted pt-small"><?= h(ptPeriodeTexte($s)) ?></span></div></div>
+        <?php endforeach; ?>
+    <?php endif; ?>
+    <div class="pt-small" style="margin-top:14px">Une erreur ? Contactez votre responsable :</div>
+    <div style="display:flex;gap:10px;margin-top:10px">
+        <?php if ($contact['tel']): ?><a class="pt-btn pt-btn-gold" style="flex:1" href="tel:<?= h(preg_replace('/[^\d+]/', '', $contact['tel'])) ?>"><i class="fa fa-phone"></i> Appeler</a><?php endif; ?>
+        <?php if ($contact['whatsapp']): ?><a class="pt-btn pt-btn-ghost" style="flex:1" target="_blank" rel="noopener" href="https://wa.me/<?= h(ptTelWhatsapp($contact['whatsapp'])) ?>?text=<?= h(rawurlencode($waTexte . 'Je n\'ai aucune mission en cours dans l\'application de pointage.')) ?>"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a><?php endif; ?>
+    </div>
+</div>
+<?php elseif ($etape === 'choisir'): ?>
+<div class="pt-card pt-anim" data-visite="choix-site">
+    <div class="pt-card-label">Étape 1 sur 2 · Choisissez votre site</div>
+    <?php foreach ($dispo as $i => $s): ?>
+        <a class="pt-site-choice pt-anim" style="text-decoration:none;color:inherit;animation-delay:<?= $i * 60 ?>ms" href="?site=<?= (int)$s['id'] ?>">
+            <span style="flex:1"><strong><?= h($s['nom']) ?></strong>
+                <?php if ($s['client_nom']): ?><br><small class="pt-muted"><?= h($s['client_nom']) ?></small><?php endif; ?>
+                <br><small class="pt-muted"><i class="fa fa-calendar-check"></i> Mission <?= h(ptPeriodeTexte($s)) ?></small></span>
+            <i class="fa fa-chevron-right pt-muted"></i>
+        </a>
+    <?php endforeach; ?>
+</div>
+<?php else: ?>
+<div class="pt-card pt-pointage pt-anim" style="text-align:center"
      data-pt-pointage
      data-api="<?= h(ptUrl('api/pointer.php')) ?>"
      data-agent="<?= $agentId ?>"
@@ -83,21 +120,16 @@ ptHead('Accueil');
         <div class="pt-chrono" data-pt-chrono>0:00:00</div>
     </div>
 
-    <?php if ($choixSite): ?>
-    <div class="pt-sites" data-hors-service>
-        <div class="pt-card-label" style="margin-top:14px">Sur quel site êtes-vous ?</div>
-        <?php foreach ($sites as $i => $s): ?>
-            <label class="pt-site-choice">
-                <input type="radio" name="pt_site" value="<?= (int)$s['id'] ?>">
-                <span><strong><?= h($s['nom']) ?></strong><?php if ($s['client_nom']): ?><br><small class="pt-muted"><?= h($s['client_nom']) ?></small><?php endif; ?></span>
-            </label>
-        <?php endforeach; ?>
+    <?php if (!$ouvert && $site): ?>
+    <div data-hors-service style="margin-top:12px">
+        <?php if (count($dispo) > 1): ?><div class="pt-card-label">Étape 2 sur 2 · Pointer</div><?php endif; ?>
+        <div style="font-weight:700;font-size:1.05rem"><i class="fa fa-location-dot" style="color:var(--pt-gold)"></i> <?= h($site['nom']) ?></div>
+        <?php if ($poste): ?><div class="pt-muted pt-small">Poste prévu : <?= ptH($poste['debut_dt']) ?> → <?= ptH($poste['fin_dt']) ?></div><?php endif; ?>
+        <?php if (count($dispo) > 1): ?><a class="pt-small" href="<?= h(ptUrl('app.php')) ?>"><i class="fa fa-arrow-left"></i> Changer de site</a><?php endif; ?>
     </div>
     <?php endif; ?>
 
-    <?php if (!$ouvert && !$sites && !$vac): ?>
-        <div class="pt-alert pt-alert-danger" style="margin-top:16px">Vous n'êtes affecté à aucun site. Contactez votre responsable.</div>
-    <?php else: ?>
+    <?php if (true): ?>
         <button class="pt-main-btn <?= $ouvert ? 'stop' : 'start' ?>" type="button" data-pt-btn style="margin-top:18px">
             <i class="fa <?= $ouvert ? 'fa-right-from-bracket' : 'fa-fingerprint' ?>"></i>
             <span data-pt-btn-label><?= $ouvert ? 'Fin de service' : 'Prise de service' ?></span>
@@ -114,20 +146,17 @@ ptHead('Accueil');
     <?php endif; ?>
     <input type="file" accept="image/*" capture="environment" data-pt-camera hidden>
 </div>
+<?php endif; ?>
 
-<?php if ($site || $vac):
-    $nomSite = $site['nom'] ?? $vac['mission_nom'];
-    $adresse = ($site['pt_adresse'] ?? '') ?: ($site['lieu'] ?? ($vac['lieu'] ?? ''));
+<?php if ($site):
+    $nomSite = $site['nom'];
+    $adresse = ($site['pt_adresse'] ?? '') ?: ($site['lieu'] ?? '');
     $gps = !empty($site['pt_latitude']) ? $site['pt_latitude'] . ',' . $site['pt_longitude'] : $adresse;
 ?>
-<div class="pt-card">
-    <div class="pt-card-label"><?= $ouvert ? 'Site en cours' : ($vac ? 'Prochaine vacation' : 'Mon site') ?></div>
+<div class="pt-card pt-anim">
+    <div class="pt-card-label"><?= $ouvert ? 'Site en cours' : 'Mon site' ?></div>
     <h2 style="margin-bottom:6px"><?= h($nomSite) ?></h2>
-    <?php if ($vac && (!$site || (int)$vac['mission_id'] === (int)$site['id'])): ?>
-    <div class="pt-info-row"><i class="fa fa-clock"></i>
-        <div><?= h(formatDate($vac['date_travail'])) ?> · <strong><?= ptH($vac['debut_dt']) ?> → <?= ptH($vac['fin_dt']) ?></strong></div>
-    </div>
-    <?php endif; ?>
+    <div class="pt-info-row"><i class="fa fa-calendar-check"></i><div>Mission <?= h(ptPeriodeTexte($site)) ?></div></div>
     <?php if (!empty($site['client_nom'])): ?>
     <div class="pt-info-row"><i class="fa fa-building"></i><div><?= h($site['client_nom']) ?></div></div>
     <?php endif; ?>

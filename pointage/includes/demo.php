@@ -42,12 +42,16 @@ function ptDemoCharger(int $userId = 0, ?int $now = null): array {
         $points = ['Portail d\'entrée', 'Hall principal', 'Parking sous-sol', 'Local technique', 'Issue de secours nord', 'Quai de chargement', 'Toit-terrasse'];
         $consignes = "Contrôler la fermeture des accès à chaque ronde.\nRegistre des visiteurs à l'accueil.\nEn cas d'incident : appeler la permanence puis le client.";
         $insM = $db->prepare("INSERT INTO missions (nom, client_id, lieu, actif, pt_adresse, pt_latitude, pt_longitude, pt_rayon_m, pt_responsable_nom, pt_responsable_tel,
-            pt_consignes, pt_ronde_mode, pt_ronde_freq_min, pt_ok_freq_min, pt_ok_delai_min, pt_demo) VALUES (?,?,?,1,?,?,?,150,'Permanence (démo)','01 23 45 67 89',?,?,?,?,5,1)");
+            pt_consignes, pt_ronde_mode, pt_ronde_freq_min, pt_ok_freq_min, pt_ok_delai_min, pt_demo, pt_gere, pt_date_debut) VALUES (?,?,?,1,?,?,?,150,'Permanence (démo)','01 23 45 67 89',?,?,?,?,5,1,1,?)");
+        $insPo = $db->prepare("INSERT INTO pt_postes (mission_id, type_agent, nb, heure_debut, heure_fin, jours) VALUES (?,?,?,?,?,'1234567')");
         $insP = $db->prepare("INSERT INTO pt_points (mission_id, nom, code, ordre) VALUES (?,?,?,?)");
         $sites = [];
         foreach ($defs as $i => $d) {
-            $insM->execute([$d[0], $E['clients'][$d[1]], $d[4], $d[4], $d[2], $d[3], $consignes, $d[5], $d[6], $d[8]]);
+            $insM->execute([$d[0], $E['clients'][$d[1]], $d[4], $d[4], $d[2], $d[3], $consignes, $d[5], $d[6], $d[8], date('Y-m-d', $now - 30 * 86400)]);
             $mid = (int)$db->lastInsertId(); $E['missions'][] = $mid;
+            // Besoins : un agent par créneau (+ un cynophile de nuit à la résidence)
+            // Un besoin par créneau de vacation ; la nuit de la résidence est tenue par un cynophile
+            foreach ($d[9] as [$hd, $du]) $insPo->execute([$mid, $i === 2 ? 'ssiap1' : ($i === 0 && $hd >= 19 ? 'cynophile' : 'ads'), 1, sprintf('%02d:00:00', $hd), sprintf('%02d:00:00', ($hd + $du) % 24)]);
             $pts = [];
             for ($k = 0; $k < $d[7]; $k++) { $insP->execute([$mid, $points[($i * 2 + $k) % count($points)], ptGenererCodePoint(), $k + 1]); $pts[] = (int)$db->lastInsertId(); }
             $sites[] = ['id' => $mid, 'nom' => $d[0], 'lat' => $d[2], 'lng' => $d[3], 'mode' => $d[5], 'freq' => $d[6], 'ok' => $d[8], 'pts' => $pts, 'h' => $d[9],
@@ -55,9 +59,9 @@ function ptDemoCharger(int $userId = 0, ?int $now = null): array {
         }
         // Agents (fictifs) et affectations
         $noms = [['Karim', 'BELKACEM'], ['Sophie', 'MARCHAND'], ['Moussa', 'DIALLO'], ['Julie', 'ROUSSEAU'], ['Thomas', 'LEROY'], ['Awa', 'KONATÉ']];
-        $insA = $db->prepare("INSERT INTO agents (matricule, nom, prenom, sexe, telephone, actif, statut_inscription) VALUES (?,?,?,?,NULL,1,'validee')");
+        $insA = $db->prepare("INSERT INTO agents (matricule, nom, prenom, sexe, telephone, actif, statut_inscription, pt_type_agent) VALUES (?,?,?,?,NULL,1,'validee',?)");
         foreach ($noms as $i => [$p, $n]) {
-            $insA->execute(['DEMO' . ($i + 1), $n . ' (démo)', $p, in_array($p, ['Sophie', 'Julie', 'Awa'], true) ? 'F' : 'M']);
+            $insA->execute([sprintf('26%s%02d', in_array($p, ['Sophie', 'Julie', 'Awa'], true) ? 'F' : 'M', 90 + $i), $n . ' (démo)', $p, in_array($p, ['Sophie', 'Julie', 'Awa'], true) ? 'F' : 'M', ['ads', 'cynophile', 'ads', 'ssiap1', 'ssiap1', 'ads'][$i]]);
             $E['agents'][] = (int)$db->lastInsertId();
         }
         $aff = [0 => [0, 1], 1 => [2, 3], 2 => [4, 5, 0]];   // site => agents
@@ -190,6 +194,9 @@ function ptDemoSupprimer(): int {
             "DELETE FROM pt_rgpd_log WHERE agent_id IN ($a)",
             "DELETE FROM pt_push WHERE agent_id IN ($a)",
             "DELETE FROM pt_points WHERE mission_id IN ($m)",
+            "DELETE FROM pt_postes WHERE mission_id IN ($m)",
+            "DELETE FROM pt_tentatives WHERE agent_id IN ($a) OR mission_id IN ($m)",
+            "DELETE FROM pt_couverture_jours WHERE mission_id IN ($m)",
             "DELETE FROM mission_agents WHERE agent_id IN ($a) OR mission_id IN ($m)",
             "DELETE FROM pt_appareils WHERE agent_id IN ($a)",
             "DELETE FROM pt_acces WHERE agent_id IN ($a)",

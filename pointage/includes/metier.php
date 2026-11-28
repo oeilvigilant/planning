@@ -89,7 +89,7 @@ function ptMarque(): string {
 function ptSitesAgent(int $agentId): array {
     $st = getDB()->prepare("SELECT m.id, m.nom, m.lieu, m.pt_adresse, m.pt_latitude, m.pt_longitude, m.pt_rayon_m,
             m.pt_responsable_nom, m.pt_responsable_tel, m.pt_responsable_whatsapp, m.pt_consignes, m.pt_ronde_mode, m.pt_ronde_freq_min,
-            m.pt_whatsapp_groupe, c.nom AS client_nom
+            m.pt_whatsapp_groupe, m.actif, m.pt_date_debut, m.pt_date_fin, m.pt_ok_freq_min, c.nom AS client_nom
         FROM mission_agents ma
         JOIN missions m ON m.id = ma.mission_id AND m.actif = 1
         LEFT JOIN clients c ON c.id = m.client_id

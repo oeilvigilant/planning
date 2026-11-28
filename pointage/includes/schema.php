@@ -12,7 +12,7 @@
  * s'exécute qu'une fois.
  */
 
-const PT_SCHEMA_VERSION = 10;
+const PT_SCHEMA_VERSION = 11;
 
 function ensurePointageSchema(): void {
     static $done = false;
@@ -388,6 +388,54 @@ function ensurePointageSchema(): void {
     if ($current < 10) {
         // Sites de démonstration : ignorés par les tâches automatiques (aucune alerte, aucun e-mail réel)
         ptAddColumns($db, 'missions', ['pt_demo' => "TINYINT(1) NOT NULL DEFAULT 0"]);
+    }
+
+    if ($current < 11) {
+        // Missions indépendantes du planning : période, site géré dans l'outil, besoins (postes), type d'agent
+        ptAddColumns($db, 'missions', [
+            'pt_date_debut' => "DATE DEFAULT NULL",
+            'pt_date_fin'   => "DATE DEFAULT NULL",
+            'pt_gere'       => "TINYINT(1) NOT NULL DEFAULT 0",
+        ]);
+        // Sites déjà utilisés par l'outil : ils restent gérés (position, pointages, rondes)
+        $db->exec("UPDATE missions m SET pt_gere = 1 WHERE pt_latitude IS NOT NULL OR pt_demo = 1
+            OR EXISTS (SELECT 1 FROM pt_services s WHERE s.mission_id = m.id)
+            OR EXISTS (SELECT 1 FROM pt_points p WHERE p.mission_id = m.id)");
+        ptAddColumns($db, 'agents', ['pt_type_agent' => "VARCHAR(30) DEFAULT NULL"]);
+        ptAddColumns($db, 'pt_inscriptions', ['type_agent' => "VARCHAR(30) DEFAULT NULL"]);
+        $db->exec("CREATE TABLE IF NOT EXISTS pt_postes (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            mission_id INT NOT NULL,
+            type_agent VARCHAR(30) NOT NULL DEFAULT 'ads',
+            nb INT NOT NULL DEFAULT 1,
+            heure_debut TIME NOT NULL,
+            heure_fin TIME NOT NULL,
+            jours VARCHAR(7) NOT NULL DEFAULT '1234567',
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_mission (mission_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        // Tentatives de pointage refusées (hors mission) : visibles par les responsables
+        $db->exec("CREATE TABLE IF NOT EXISTS pt_tentatives (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            agent_id INT NOT NULL,
+            mission_id INT DEFAULT NULL,
+            motif VARCHAR(255) NOT NULL,
+            lat DECIMAL(10,7) DEFAULT NULL,
+            lng DECIMAL(10,7) DEFAULT NULL,
+            vu TINYINT(1) NOT NULL DEFAULT 0,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_vu (vu, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        // Couverture d'un site validée par un responsable pour une journée (le client voit alors les écarts)
+        $db->exec("CREATE TABLE IF NOT EXISTS pt_couverture_jours (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            mission_id INT NOT NULL,
+            jour DATE NOT NULL,
+            commentaire VARCHAR(500) DEFAULT NULL,
+            valide_par INT DEFAULT NULL,
+            valide_le DATETIME NOT NULL,
+            UNIQUE KEY uk_jour (mission_id, jour)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     }
 
     setParam('pointage_schema_version', (string)PT_SCHEMA_VERSION);

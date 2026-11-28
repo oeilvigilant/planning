@@ -102,13 +102,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // ---------- Filtres ----------
-$du = $_GET['du'] ?? date('Y-m-d', strtotime('-6 days'));
+// Par défaut : ce qui demande une action (services en cours + à vérifier) sur 60 jours
+$fStatut = (string)($_GET['statut'] ?? 'a_traiter');
+$defDu = $fStatut === 'a_traiter' ? date('Y-m-d', strtotime('-60 days')) : date('Y-m-d', strtotime('-6 days'));
+$du = $_GET['du'] ?? $defDu;
 $au = $_GET['au'] ?? date('Y-m-d');
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $du)) $du = date('Y-m-d', strtotime('-6 days'));
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $du)) $du = $defDu;
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $au)) $au = date('Y-m-d');
 $fSite = (int)($_GET['site'] ?? 0);
 $fAgent = (int)($_GET['agent'] ?? 0);
-$fStatut = (string)($_GET['statut'] ?? '');
 $qs = '?' . http_build_query(['du' => $du, 'au' => $au, 'site' => $fSite ?: null, 'agent' => $fAgent ?: null, 'statut' => $fStatut ?: null]);
 
 $where = ["s.debut_retenu BETWEEN ? AND ?"];
@@ -116,7 +118,9 @@ $params = [$du . ' 00:00:00', $au . ' 23:59:59'];
 if ($fSite) { $where[] = 's.mission_id = ?'; $params[] = $fSite; }
 if ($fAgent) { $where[] = 's.agent_id = ?'; $params[] = $fAgent; }
 if ($fStatut === 'annule') $where[] = "s.statut = 'annule'";
-elseif ($fStatut !== '') { $where[] = 's.statut = ?'; $params[] = $fStatut; }
+elseif ($fStatut === 'a_traiter') $where[] = "s.statut IN ('en_cours', 'a_verifier')";
+elseif ($fStatut === 'valides') $where[] = "s.statut IN ('ok', 'valide')";
+elseif ($fStatut !== '' && $fStatut !== 'tous') { $where[] = 's.statut = ?'; $params[] = $fStatut; }
 else $where[] = "s.statut <> 'annule'";
 
 $st = $db->prepare("SELECT s.*, a.nom AS agent_nom, a.prenom AS agent_prenom, a.matricule, m.nom AS site_nom
@@ -184,7 +188,14 @@ ptAdminHead('Pointages', 'pointages');
     </div>
 </div>
 
+<?php
+$nbTraiter = (int)$db->query("SELECT COUNT(*) FROM pt_services WHERE statut IN ('en_cours', 'a_verifier') AND debut_retenu >= '" . date('Y-m-d', strtotime('-60 days')) . "'")->fetchColumn();
+$ongl = $_GET; unset($ongl['du'], $ongl['au']);
+echo ptaOnglets('statut', ['a_traiter' => 'À traiter <span class="n' . ($nbTraiter ? ' alerte' : '') . '">' . $nbTraiter . '</span>', 'tous' => 'Tous', 'valides' => 'Conformes et validés', 'annule' => 'Annulés'],
+    in_array($fStatut, ['a_traiter', 'tous', 'valides', 'annule'], true) ? $fStatut : '');
+?>
 <form class="pta-card py-3 row g-2 align-items-end" method="get">
+    <input type="hidden" name="statut" value="<?= h($fStatut) ?>">
     <div class="col-6 col-md-2"><label class="form-label small mb-1">Du</label><input class="form-control form-control-sm" type="date" name="du" value="<?= h($du) ?>"></div>
     <div class="col-6 col-md-2"><label class="form-label small mb-1">Au</label><input class="form-control form-control-sm" type="date" name="au" value="<?= h($au) ?>"></div>
     <div class="col-6 col-md-3"><label class="form-label small mb-1">Site</label>
@@ -193,10 +204,7 @@ ptAdminHead('Pointages', 'pointages');
     <div class="col-6 col-md-2"><label class="form-label small mb-1">Agent</label>
         <select class="form-select form-select-sm" name="agent"><option value="">Tous</option>
         <?php foreach ($agents as $x): ?><option value="<?= (int)$x['id'] ?>" <?= $fAgent === (int)$x['id'] ? 'selected' : '' ?>><?= h($x['nom'] . ' ' . $x['prenom']) ?></option><?php endforeach; ?></select></div>
-    <div class="col-6 col-md-2"><label class="form-label small mb-1">Statut</label>
-        <select class="form-select form-select-sm" name="statut"><option value="">Tous (hors annulés)</option>
-        <?php foreach ($statuts as $k => [$l]): ?><option value="<?= $k ?>" <?= $fStatut === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></div>
-    <div class="col-6 col-md-1"><button class="btn btn-sm btn-pta w-100">Filtrer</button></div>
+    <div class="col-12 col-md-3"><button class="btn btn-sm btn-pta w-100"><i class="fa fa-filter me-1"></i>Filtrer</button></div>
 </form>
 
 <?php if ($parAgent): ?>
@@ -224,7 +232,8 @@ ptAdminHead('Pointages', 'pointages');
         <th>Agent</th><th>Site</th><th>Prise</th><th>Fin</th><th>Durée</th><th>Contrôles</th><th>Statut</th><th class="text-end pe-3"></th>
     </tr></thead>
     <tbody>
-    <?php foreach ($services as $s):
+    <?php [$pageP, $offP, $navP] = ptaPagination(count($services), 50);
+    foreach (array_slice($services, $offP, 50) as $s):
         $al = array_filter(explode(',', (string)$s['alertes']));
         [$stLib, $stCls] = $statuts[$s['statut']];
         $corrige = !empty($histo[(int)$s['id']]);
@@ -285,6 +294,7 @@ ptAdminHead('Pointages', 'pointages');
     </tbody>
 </table>
 </div>
+<?= $navP ?>
 </div>
 <?php if ($services && ptAdminCan('edit')): ?>
 <button class="btn btn-sm btn-outline-success"><i class="fa fa-check-double me-1"></i>Valider la sélection</button>

@@ -54,7 +54,7 @@ function ptEnregistrerEvenement(array $agent, array $p, ?int $now = null): array
         $ids = array_map('intval', array_column(ptSitesAgent($agentId), 'id'));
         $choix = (int)($p['mission_id'] ?? 0);
         if ($choix && in_array($choix, $ids, true)) $missionId = $choix;
-        elseif (($vc = ptVacationCourante($agentId, $ts))) $missionId = (int)$vc['mission_id'];
+        elseif (count($en = ptSitesAgentDispo($agentId, $ts)) === 1) $missionId = (int)$en[0]['id'];
         elseif (count($ids) === 1) $missionId = $ids[0];
     }
 

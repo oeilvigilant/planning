@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/pointer.php';
 require_once __DIR__ . '/../includes/evenements.php';
+require_once __DIR__ . '/../includes/couverture.php';
 
 header('X-Robots-Tag: noindex, nofollow');
 
@@ -35,7 +36,7 @@ function ptInMissions(array $p): string {
 
 /** Services retenus d'une période sur les sites du portail. */
 function ptServicesPortail(array $p, string $du, string $au): array {
-    $st = getDB()->prepare("SELECT s.*, a.prenom, a.nom, m.nom AS site_nom FROM pt_services s
+    $st = getDB()->prepare("SELECT s.*, a.prenom, a.nom, a.matricule, a.pt_type_agent, m.nom AS site_nom FROM pt_services s
         JOIN agents a ON a.id = s.agent_id JOIN missions m ON m.id = s.mission_id
         WHERE s.mission_id IN (" . ptInMissions($p) . ") AND s.statut IN ('ok','valide','a_verifier') AND s.fin_retenu IS NOT NULL
           AND s.debut_retenu BETWEEN ? AND ? ORDER BY s.debut_retenu");
@@ -48,6 +49,7 @@ function ptClientHead(array $p, string $titre, string $vue): void {
     $tabs = ['direct' => ['fa-signal', 'En direct']];
     if ($p['voir_heures']) $tabs['heures'] = ['fa-clock', 'Heures'];
     if ($p['voir_evenements']) $tabs['evenements'] = ['fa-book', 'Main courante'];
+    $tabs['couverture'] = ['fa-chart-gantt', 'Couverture'];
     $tabs['rapport'] = ['fa-file-signature', 'Rapport'];
     ?>
 <!DOCTYPE html>
@@ -59,6 +61,7 @@ function ptClientHead(array $p, string $titre, string $vue): void {
 <title><?= h($titre) ?> · <?= h(ptMarque()) ?></title>
 <link rel="icon" type="image/png" href="<?= h(ptLogoUrl('192')) ?>">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="<?= h(ptUrl('assets/couverture.css')) ?>?v=<?= PT_ASSETS_V ?>" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
 <style>
 body { background: #f3f4f7; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }

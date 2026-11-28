@@ -8,10 +8,10 @@ $id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
 $isNew = $id === 0;
 if ($isNew) {
     ptRequireAdmin('create');
-    $a = ['id' => 0, 'nom' => '', 'prenom' => '', 'sexe' => 'M', 'telephone' => '', 'email' => '', 'matricule' => '', 'actif' => 1];
+    $a = ['id' => 0, 'nom' => '', 'prenom' => '', 'sexe' => 'M', 'telephone' => '', 'email' => '', 'matricule' => '', 'actif' => 1, 'pt_type_agent' => 'ads'];
     $mesSites = [];
 } else {
-    $st = $db->prepare("SELECT id, nom, prenom, sexe, telephone, email, matricule, actif FROM agents WHERE id = ?");
+    $st = $db->prepare("SELECT id, nom, prenom, sexe, telephone, email, matricule, actif, pt_type_agent FROM agents WHERE id = ?");
     $st->execute([$id]);
     $a = $st->fetch();
     if (!$a) { ptFlash('danger', 'Agent introuvable.'); ptRedirect('admin/agents.php'); }
@@ -31,6 +31,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'nom'       => mb_strtoupper(trim((string)($_POST['nom'] ?? ''))),
         'sexe'      => ($_POST['sexe'] ?? 'M') === 'F' ? 'F' : 'M',
         'telephone' => trim((string)($_POST['telephone'] ?? '')),
+        'pt_type_agent' => isset(ptTypesAgent()[$_POST['pt_type_agent'] ?? '']) ? $_POST['pt_type_agent'] : 'ads',
         'email'     => trim((string)($_POST['email'] ?? '')),
         'matricule' => strtoupper(trim((string)($_POST['matricule'] ?? ''))),
         'actif'     => $isNew ? 1 : (isset($_POST['actif']) ? 1 : 0),
@@ -49,12 +50,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$errors) {
         $db->beginTransaction();
+        $typeA = $in['pt_type_agent'];
         if ($isNew) {
             if ($in['matricule'] === '') $in['matricule'] = ptGenererMatricule($in['sexe']);
             $db->prepare("INSERT INTO agents (nom, prenom, sexe, telephone, email, matricule, actif) VALUES (?,?,?,?,?,?,1)")
                ->execute([$in['nom'], $in['prenom'], $in['sexe'], $in['telephone'] ?: null, $in['email'] ?: null, $in['matricule']]);
             $id = (int)$db->lastInsertId();
+            $db->prepare("UPDATE agents SET pt_type_agent = ? WHERE id = ?")->execute([$typeA, $id]);
         } else {
+            $db->prepare("UPDATE agents SET pt_type_agent = ? WHERE id = ?")->execute([$typeA, $id]);
             $db->prepare("UPDATE agents SET nom = ?, prenom = ?, sexe = ?, telephone = ?, email = ?, matricule = ?, actif = ? WHERE id = ?")
                ->execute([$in['nom'], $in['prenom'], $in['sexe'], $in['telephone'] ?: null, $in['email'] ?: null,
                           $in['matricule'] ?: $a['matricule'], $in['actif'], $id]);
@@ -112,6 +116,10 @@ ptAdminHead($isNew ? 'Nouvel agent' : $a['prenom'] . ' ' . $a['nom'], 'agents');
                     </select></div>
                 <div class="col-sm-6"><label class="form-label small fw-semibold" for="matricule">Matricule</label>
                     <input class="form-control" id="matricule" name="matricule" value="<?= h((string)$a['matricule']) ?>" placeholder="<?= $isNew ? 'Automatique' : '' ?>"></div>
+                <div class="col-sm-6"><label class="form-label small fw-semibold" for="pta">Type d'agent</label>
+                    <select class="form-select" id="pta" name="pt_type_agent">
+                        <?php foreach (ptTypesAgent() as $k => $l): ?><option value="<?= $k ?>" <?= ($a['pt_type_agent'] ?? 'ads') === $k ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?>
+                    </select></div>
                 <div class="col-sm-6"><label class="form-label small fw-semibold" for="tel">Téléphone mobile</label>
                     <input class="form-control" id="tel" name="telephone" value="<?= h((string)$a['telephone']) ?>" placeholder="06 12 34 56 78"></div>
                 <div class="col-sm-6"><label class="form-label small fw-semibold" for="email">Email</label>

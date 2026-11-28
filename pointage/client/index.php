@@ -4,7 +4,7 @@ require_once __DIR__ . '/_init.php';
 $p = ptPortail();
 $db = getDB();
 $t = $p['token'];
-$vue = in_array($_GET['v'] ?? '', ['direct', 'heures', 'evenements', 'rapport'], true) ? $_GET['v'] : 'direct';
+$vue = in_array($_GET['v'] ?? '', ['direct', 'heures', 'evenements', 'couverture', 'rapport'], true) ? $_GET['v'] : 'direct';
 if ($vue === 'heures' && !$p['voir_heures']) $vue = 'direct';
 if ($vue === 'evenements' && !$p['voir_evenements']) $vue = 'direct';
 $in = ptInMissions($p);
@@ -28,11 +28,11 @@ function ptClPeriode(string $t, string $vue, string $du, string $au): void { ?>
 </form>
 <?php }
 
-ptClientHead($p, ['direct' => 'En direct', 'heures' => 'Heures', 'evenements' => 'Main courante', 'rapport' => 'Rapport'][$vue], $vue);
+ptClientHead($p, ['direct' => 'En direct', 'heures' => 'Heures', 'evenements' => 'Main courante', 'couverture' => 'Couverture', 'rapport' => 'Rapport'][$vue], $vue);
 
 /* ===================== EN DIRECT ===================== */
 if ($vue === 'direct'):
-    $enPoste = $db->query("SELECT s.mission_id, s.debut_reel, a.prenom, a.nom FROM pt_services s JOIN agents a ON a.id = s.agent_id
+    $enPoste = $db->query("SELECT s.mission_id, s.debut_reel, a.prenom, a.nom, a.matricule, a.pt_type_agent FROM pt_services s JOIN agents a ON a.id = s.agent_id
         WHERE s.mission_id IN ($in) AND s.fin_retenu IS NULL AND s.statut <> 'annule' ORDER BY s.debut_reel")->fetchAll();
     $parSite = [];
     foreach ($enPoste as $e) $parSite[(int)$e['mission_id']][] = $e;
@@ -55,7 +55,7 @@ if ($vue === 'direct'):
             <span class="badge <?= $liste ? 'bg-success' : 'bg-secondary' ?> align-self-start"><?= $liste ? count($liste) . ' en poste' : 'Aucun agent en poste' ?></span>
         </div>
         <?php foreach ($liste as $e): ?>
-            <div class="border-top mt-2 pt-2 small"><span class="cl-dot me-2"></span><strong><?= h(ptNomCourt($e['prenom'], $e['nom'])) ?></strong>
+            <div class="border-top mt-2 pt-2 small"><span class="cl-dot me-2"></span><strong><?= h(ptNomClient($e['prenom'], $e['nom'], $e['matricule'] ?? null, $e['pt_type_agent'] ?? null)) ?></strong>
                 — prise de poste à <?= date('H\hi', strtotime($e['debut_reel'])) ?></div>
         <?php endforeach; ?>
     </div>
@@ -71,7 +71,7 @@ elseif ($vue === 'heures'):
     $parAgent = []; $total = 0;
     foreach ($services as $s) {
         $m = ptDureeMin($s); $total += $m;
-        $k = ptNomCourt($s['prenom'], $s['nom']);
+        $k = ptNomClient($s['prenom'], $s['nom'], $s['matricule'] ?? null, $s['pt_type_agent'] ?? null);
         $parAgent[$k] = ($parAgent[$k] ?? 0) + $m;
     }
     arsort($parAgent);
@@ -85,7 +85,7 @@ elseif ($vue === 'heures'):
                 <thead class="small text-muted"><tr><th class="ps-3">Date</th><th>Agent</th><th>Site</th><th>Horaires</th><th class="text-end pe-3">Durée</th></tr></thead>
                 <tbody>
                 <?php foreach (array_reverse($services) as $s): ?>
-                    <tr class="small"><td class="ps-3"><?= date('d/m', strtotime($s['debut_retenu'])) ?></td><td><?= h(ptNomCourt($s['prenom'], $s['nom'])) ?></td><td><?= h($s['site_nom']) ?></td>
+                    <tr class="small"><td class="ps-3"><?= date('d/m', strtotime($s['debut_retenu'])) ?></td><td><?= h(ptNomClient($s['prenom'], $s['nom'], $s['matricule'] ?? null, $s['pt_type_agent'] ?? null)) ?></td><td><?= h($s['site_nom']) ?></td>
                         <td><?= date('H\hi', strtotime($s['debut_retenu'])) ?> → <?= date('H\hi', strtotime($s['fin_retenu'])) ?></td>
                         <td class="text-end pe-3 fw-semibold"><?= ptFormatDuree(ptDureeMin($s)) ?> <?= $s['statut'] === 'valide' ? '<i class="fa fa-circle-check text-success" title="Validé"></i>' : '' ?></td></tr>
                 <?php endforeach; ?>
@@ -99,7 +99,7 @@ elseif ($vue === 'heures'):
 /* ===================== MAIN COURANTE ===================== */
 elseif ($vue === 'evenements'):
     ptClPeriode($t, $vue, $du, $au);
-    $st = $db->prepare("SELECT e.*, a.prenom, a.nom, m.nom AS site_nom FROM pt_evenements e JOIN agents a ON a.id = e.agent_id
+    $st = $db->prepare("SELECT e.*, a.prenom, a.nom, a.matricule, a.pt_type_agent, m.nom AS site_nom FROM pt_evenements e JOIN agents a ON a.id = e.agent_id
         LEFT JOIN missions m ON m.id = e.mission_id
         WHERE e.mission_id IN ($in) AND e.visible_client = 1 AND e.survenu_le BETWEEN ? AND ? ORDER BY e.survenu_le DESC LIMIT 300");
     $st->execute([$du . ' 00:00:00', $au . ' 23:59:59']);
@@ -111,7 +111,7 @@ elseif ($vue === 'evenements'):
         [$gLib] = ptLibelleGravite($e['gravite']);
 ?>
     <div class="cl-card">
-        <div class="small text-muted"><?= date('d/m/Y H:i', strtotime($e['survenu_le'])) ?> · <?= h($e['site_nom'] ?: '') ?> · <?= h(ptNomCourt($e['prenom'], $e['nom'])) ?></div>
+        <div class="small text-muted"><?= date('d/m/Y H:i', strtotime($e['survenu_le'])) ?> · <?= h($e['site_nom'] ?: '') ?> · <?= h(ptNomClient($e['prenom'], $e['nom'], $e['matricule'] ?? null, $e['pt_type_agent'] ?? null)) ?></div>
         <div class="fw-bold"><?= $e['type'] === 'main_courante' ? '<i class="fa fa-book text-secondary me-1"></i>' : '<i class="fa fa-triangle-exclamation text-warning me-1"></i>' ?><?= h($cat) ?>
             <?= $e['type'] === 'incident' ? '<span class="badge bg-light text-dark border ms-1">' . h($gLib) . '</span>' : '' ?></div>
         <?php if ($e['description']): ?><div class="mt-1" style="white-space:pre-line"><?= h($e['description']) ?></div><?php endif; ?>
@@ -122,11 +122,49 @@ elseif ($vue === 'evenements'):
     </div>
 <?php endforeach;
 
+/* ===================== COUVERTURE ===================== */
+elseif ($vue === 'couverture'):
+    $fin = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date'] ?? '') && $_GET['date'] <= date('Y-m-d') ? strtotime($_GET['date']) : strtotime(date('Y-m-d'));
+?>
+    <div class="cl-card d-flex justify-content-between align-items-center flex-wrap gap-2 no-print">
+        <div><div class="fw-bold">Couverture de vos sites</div>
+            <div class="small text-muted">Présence des agents heure par heure. Le détail (prévu, écarts) apparaît une fois la journée vérifiée par votre prestataire.</div></div>
+        <div class="btn-group btn-group-sm">
+            <a class="btn btn-outline-secondary" href="?t=<?= h($t) ?>&amp;v=couverture&amp;date=<?= date('Y-m-d', $fin - 7 * 86400) ?>">‹ 7 jours</a>
+            <a class="btn btn-outline-secondary" href="?t=<?= h($t) ?>&amp;v=couverture">Aujourd'hui</a>
+        </div>
+    </div>
+    <div class="cv-legende mb-2"><span><i style="background:#16a34a"></i>Couvert</span><span><i style="background:#f59e0b"></i>Partiel</span><span><i style="background:#ef4444"></i>Non couvert</span><span><i style="background:#1e3a5f"></i>Agent</span></div>
+    <?php foreach ($sites as $si => $s): $postes = ptPostes((int)$s['id']); ?>
+    <div class="cl-card">
+        <div class="fw-bold mb-1"><?= h($s['nom']) ?></div>
+        <?php if ($postes): ?><div class="small text-muted mb-2"><?= h(implode(' + ', array_map('ptPosteTexte', $postes))) ?></div><?php endif; ?>
+        <?php for ($k = 0; $k < 7; $k++):
+            $jr = date('Y-m-d', $fin - $k * 86400);
+            $j = ptCouvertureJour((int)$s['id'], $jr, null, ['postes' => $postes]);
+            $jl = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'][(int)date('w', $j['debut'])]; ?>
+            <div class="cv-jour">
+                <div class="cv-date"><?= h($jl . ' ' . date('d/m', $j['debut'])) ?><small><?= $j['aujourdhui'] ? 'aujourd\'hui · en direct' : '' ?></small></div>
+                <div><?= ptFriseJour($j, 'client', ($si * 7 + $k) * 60) ?>
+                    <?php if ($j['valide'] && $j['valide']['commentaire']): ?><div class="small text-muted mt-1"><i class="fa fa-comment me-1"></i><?= h($j['valide']['commentaire']) ?></div><?php endif; ?></div>
+                <div class="cv-actions">
+                    <?php if ($j['valide'] && $j['taux'] !== null): $niv = $j['taux'] >= .95 ? 'bon' : ($j['taux'] >= .8 ? 'moyen' : 'faible'); ?>
+                        <div class="cv-taux <?= $niv ?>"><?= round($j['taux'] * 100) ?> %</div><span class="cv-valide mt-1"><i class="fa fa-check me-1"></i>Vérifié</span>
+                    <?php elseif ($j['aujourdhui']): ?><span class="cv-attente">En cours</span>
+                    <?php else: ?><span class="cv-attente">En cours de vérification</span><?php endif; ?>
+                </div>
+            </div>
+        <?php endfor; ?>
+    </div>
+    <?php endforeach; ?>
+    <?php if (!$sites): ?><div class="cl-card text-muted">Aucun site.</div><?php endif; ?>
+
+<?php
 /* ===================== RAPPORT ===================== */
 else:
     $services = ptServicesPortail($p, $du, $au);
     $total = 0; $parAgent = [];
-    foreach ($services as $s) { $m = ptDureeMin($s); $total += $m; $k = ptNomCourt($s['prenom'], $s['nom']); $parAgent[$k] = ($parAgent[$k] ?? 0) + $m; }
+    foreach ($services as $s) { $m = ptDureeMin($s); $total += $m; $k = ptNomClient($s['prenom'], $s['nom'], $s['matricule'] ?? null, $s['pt_type_agent'] ?? null); $parAgent[$k] = ($parAgent[$k] ?? 0) + $m; }
     $nbInc = (int)$db->query("SELECT COUNT(*) FROM pt_evenements WHERE mission_id IN ($in) AND visible_client = 1 AND type IN ('incident','sos')
         AND survenu_le BETWEEN " . $db->quote($du . ' 00:00:00') . " AND " . $db->quote($au . ' 23:59:59'))->fetchColumn();
     $st = $db->prepare("SELECT * FROM pt_signatures WHERE portail_id = ? AND periode_du = ? AND periode_au = ? ORDER BY id DESC LIMIT 1");
@@ -170,7 +208,7 @@ else:
         <table class="table table-sm small">
             <thead><tr><th>Date</th><th>Agent</th><th>Site</th><th>Horaires</th><th class="text-end">Durée</th></tr></thead>
             <tbody><?php foreach ($services as $s): ?>
-                <tr><td><?= date('d/m', strtotime($s['debut_retenu'])) ?></td><td><?= h(ptNomCourt($s['prenom'], $s['nom'])) ?></td><td><?= h($s['site_nom']) ?></td>
+                <tr><td><?= date('d/m', strtotime($s['debut_retenu'])) ?></td><td><?= h(ptNomClient($s['prenom'], $s['nom'], $s['matricule'] ?? null, $s['pt_type_agent'] ?? null)) ?></td><td><?= h($s['site_nom']) ?></td>
                     <td><?= date('H\hi', strtotime($s['debut_retenu'])) ?> → <?= date('H\hi', strtotime($s['fin_retenu'])) ?></td><td class="text-end"><?= ptFormatDuree(ptDureeMin($s)) ?></td></tr>
             <?php endforeach; ?>
             <?php if (!$services): ?><tr><td colspan="5" class="text-center text-muted">Aucune vacation sur cette période.</td></tr><?php endif; ?></tbody>

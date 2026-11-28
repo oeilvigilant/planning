@@ -22,7 +22,7 @@ function ptCurrentAgent(): ?array {
     $id = ptAgentId();
     if (!$id) { $cache = false; return null; }
 
-    $st = getDB()->prepare("SELECT a.id, a.nom, a.prenom, a.matricule, a.telephone, a.photo, a.actif, a.statut_inscription,
+    $st = getDB()->prepare("SELECT a.id, a.nom, a.prenom, a.matricule, a.telephone, a.photo, a.actif, a.statut_inscription, a.pt_type_agent,
             pa.rgpd_version, pa.pin_hash
         FROM agents a JOIN pt_acces pa ON pa.agent_id = a.id
         WHERE a.id = ?");

@@ -17,40 +17,39 @@ function ptExecuterTaches(?int $now = null): array {
         $avant = max(0, (int)getParam('pointage_rappel_avant_min', '15'));
         $nonPris = max(5, (int)getParam('pointage_alerte_non_pris_min', '15'));
 
-        // 1. Vacations du planning : rappel, retard, poste non pris
-        if (ptHasPlanning()) {
-            $st = $db->prepare("SELECT pl.id, pl.agent_id, pl.date_travail, pl.heure_debut, pl.heure_fin,
-                    m.id AS mission_id, m.nom AS site_nom, a.prenom, a.nom
-                FROM planning_lignes pl
-                JOIN planning_versions pv ON pv.id = pl.version_id AND pv.is_current = 1
-                JOIN missions m ON m.id = pv.mission_id AND m.actif = 1
-                JOIN agents a ON a.id = pl.agent_id AND a.actif = 1
-                WHERE pl.date_travail BETWEEN ? AND ?");
-            $st->execute([date('Y-m-d', $now - 86400), date('Y-m-d', $now + 86400)]);
-            $chk = $db->prepare("SELECT COUNT(*) FROM pt_services WHERE agent_id = ? AND statut <> 'annule' AND debut_retenu BETWEEN ? AND ?");
-            foreach ($st->fetchAll() as $v) {
-                $d = strtotime($v['date_travail'] . ' ' . $v['heure_debut']);
-                $f = strtotime($v['date_travail'] . ' ' . $v['heure_fin']);
-                if ($f <= $d) $f += 86400;
-                if ($now < $d - $avant * 60 || $now >= $f) continue;
-                $chk->execute([$v['agent_id'], date('Y-m-d H:i:s', $d - 3 * 3600), date('Y-m-d H:i:s', $f)]);
-                if ($chk->fetchColumn()) continue;   // déjà pointé
-                $h = date('H\hi', $d);
-                if ($now < $d) {
-                    if (ptUneFois('rappel_' . $v['id'] . '_' . $d)) {
-                        ptNotifierAgent((int)$v['agent_id'], 'Votre vacation commence à ' . $h, $v['site_nom'] . ' — pensez à pointer votre prise de service.');
-                        $log[] = "rappel {$v['prenom']} {$v['nom']} ($h)";
+        // 1. Couverture des besoins (indépendant du planning) : avant chaque créneau prévu, rappel aux agents
+        //    affectés pas encore en service ; après le délai « poste non pris », alerte si moins d'agents présents que prévu.
+        $sitesM = $db->query("SELECT m.* FROM missions m WHERE m.actif = 1 AND m.pt_gere = 1 AND m.pt_demo = 0
+            AND EXISTS (SELECT 1 FROM pt_postes p WHERE p.mission_id = m.id)")->fetchAll();
+        $presents = $db->prepare("SELECT COUNT(*) FROM pt_services WHERE mission_id = ? AND statut <> 'annule' AND debut_reel <= ? AND (fin_retenu IS NULL OR fin_retenu > ?)");
+        foreach ($sitesM as $m) {
+            if (!ptSiteEnMission($m, $now)) continue;
+            $postes = ptPostes((int)$m['id']);
+            $creneaux = array_merge(ptCreneauxJour((int)$m['id'], date('Y-m-d', $now - 86400), $postes), ptCreneauxJour((int)$m['id'], date('Y-m-d', $now), $postes),
+                                    ptCreneauxJour((int)$m['id'], date('Y-m-d', $now + 86400), $postes));
+            $attendus = 0;
+            foreach ($creneaux as $c) if ($now >= $c['debut'] && $now < $c['fin']) $attendus += $c['nb'];
+            foreach ($creneaux as $c) {
+                $h = date('H\hi', $c['debut']);
+                $cle = (int)$m['id'] . '_' . $c['debut'] . '_' . $c['type'];
+                if ($now >= $c['debut'] - $avant * 60 && $now < $c['debut'] && ($c['fin'] - $c['debut']) < 86400 && ptUneFois('rappel_poste_' . $cle)) {
+                    $st = $db->prepare("SELECT ma.agent_id FROM mission_agents ma JOIN agents a ON a.id = ma.agent_id AND a.actif = 1
+                        WHERE ma.mission_id = ? AND COALESCE(a.pt_type_agent, 'ads') = ?
+                        AND NOT EXISTS (SELECT 1 FROM pt_services s WHERE s.agent_id = a.id AND s.fin_retenu IS NULL)");
+                    $st->execute([$m['id'], $c['type']]);
+                    foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $aid) {
+                        ptNotifierAgent((int)$aid, 'Poste à ' . $h . ' — ' . $m['nom'], 'Si vous êtes de service, pensez à pointer votre prise de poste.');
                     }
-                } else {
-                    if ($now >= $d + 5 * 60 && ptUneFois('retard_' . $v['id'] . '_' . $d)) {
-                        ptNotifierAgent((int)$v['agent_id'], 'Vous n\'avez pas pointé', 'Votre vacation ' . $v['site_nom'] . ' a commencé à ' . $h . '. Pointez dès votre arrivée.', 'app.php', true);
-                        $log[] = "retard agent {$v['prenom']} {$v['nom']}";
-                    }
-                    if ($now >= $d + $nonPris * 60 && ptUneFois('nonpris_' . $v['id'] . '_' . $d)) {
-                        ptNotifierResponsables('Poste non pris : ' . $v['site_nom'],
-                            $v['prenom'] . ' ' . $v['nom'] . ' devait commencer à ' . $h . ' et n\'a pas pointé.',
-                            'admin/index.php', true, true);
-                        $log[] = "poste non pris {$v['site_nom']} ($h)";
+                    $log[] = "rappel poste {$m['nom']} ($h)";
+                }
+                if ($now >= $c['debut'] + $nonPris * 60 && $now < $c['fin'] && $attendus > 0) {
+                    $presents->execute([$m['id'], date('Y-m-d H:i:s', $now), date('Y-m-d H:i:s', $now)]);
+                    $n = (int)$presents->fetchColumn();
+                    if ($n < $attendus && ptUneFois('noncouvert_' . (int)$m['id'] . '_' . $c['debut'] . '_' . $n)) {
+                        ptNotifierResponsables('Poste non couvert : ' . $m['nom'],
+                            $n . ' agent(s) présent(s) sur ' . $attendus . ' prévu(s) — créneau de ' . $h . ' (' . ptTypeLibelle($c['type']) . ').',
+                            'admin/couverture.php?site=' . (int)$m['id'], true, true);
+                        $log[] = "poste non couvert {$m['nom']} ($n/$attendus, $h)";
                     }
                 }
             }
