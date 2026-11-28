@@ -27,7 +27,24 @@ function ensurePointageSchema(): void {
     if ($current >= PT_SCHEMA_VERSION) return;
 
     $db = getDB();
+    // Une seule mise à jour à la fois : les visites qui arrivent pendant ce temps attendent qu'elle soit finie
+    // (sinon elles verraient des colonnes pas encore créées juste après un déploiement)
+    $verrou = (int)$db->query("SELECT GET_LOCK('ovpt_schema', 60)")->fetchColumn();
+    try {
+        $current = (int)getParam('pointage_schema_version', '0');
+    } catch (PDOException $e) {
+        $current = 0;
+    }
+    if ($current >= PT_SCHEMA_VERSION) { if ($verrou) $db->query("SELECT RELEASE_LOCK('ovpt_schema')"); return; }
+    try {
+        ptMigrerSchema($db, $current);
+    } finally {
+        if ($verrou) $db->query("SELECT RELEASE_LOCK('ovpt_schema')");
+    }
+}
 
+/** Étapes de mise à jour de la base, de la version $current à PT_SCHEMA_VERSION. */
+function ptMigrerSchema(PDO $db, int $current): void {
     if ($current < 3) ptEnsureTablesDeBase($db);
 
     if ($current < 1) {
