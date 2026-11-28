@@ -59,12 +59,13 @@ function ptDemoCharger(int $userId = 0, ?int $now = null): array {
         }
         // Agents (fictifs) et affectations
         $noms = [['Karim', 'BELKACEM'], ['Sophie', 'MARCHAND'], ['Moussa', 'DIALLO'], ['Julie', 'ROUSSEAU'], ['Thomas', 'LEROY'], ['Awa', 'KONATÉ']];
+        $typesDemo = ['ads', 'cynophile', 'ads', 'ads', 'ssiap1', 'ssiap1'];   // Karim, Sophie, Moussa, Julie, Thomas, Awa
         $insA = $db->prepare("INSERT INTO agents (matricule, nom, prenom, sexe, telephone, actif, statut_inscription, pt_type_agent) VALUES (?,?,?,?,NULL,1,'validee',?)");
         foreach ($noms as $i => [$p, $n]) {
-            $insA->execute([sprintf('26%s%02d', in_array($p, ['Sophie', 'Julie', 'Awa'], true) ? 'F' : 'M', 90 + $i), $n . ' (démo)', $p, in_array($p, ['Sophie', 'Julie', 'Awa'], true) ? 'F' : 'M', ['ads', 'cynophile', 'ads', 'ssiap1', 'ssiap1', 'ads'][$i]]);
+            $insA->execute([sprintf('26%s%02d', in_array($p, ['Sophie', 'Julie', 'Awa'], true) ? 'F' : 'M', 90 + $i), $n . ' (démo)', $p, in_array($p, ['Sophie', 'Julie', 'Awa'], true) ? 'F' : 'M', $typesDemo[$i]]);
             $E['agents'][] = (int)$db->lastInsertId();
         }
-        $aff = [0 => [0, 1], 1 => [2, 3], 2 => [4, 5, 0]];   // site => agents
+        $aff = [0 => [0, 1, 3], 1 => [2, 3], 2 => [4, 5, 0]];   // site => agents
         $insMA = $db->prepare("INSERT INTO mission_agents (mission_id, agent_id) VALUES (?,?)");
         foreach ($aff as $si => $as) foreach ($as as $ai) $insMA->execute([$sites[$si]['id'], $E['agents'][$ai]]);
         // Accès : agents 2 à 6 « équipés » (PIN aléatoire inconnu) ; agent 1 reçoit un lien d'activation à ouvrir sur votre téléphone
@@ -89,7 +90,7 @@ function ptDemoCharger(int $userId = 0, ?int $now = null): array {
                 ['intrusion', 'haute', 'Deux individus aperçus sur le parking à 2h10, partis à l\'arrivée de l\'agent. Police informée.'],
                 ['panne', 'faible', 'Barrière du parking bloquée en position ouverte, technicien appelé.'], ['malaise', 'haute', 'Malaise d\'un client à l\'accueil, secours appelés, pris en charge à 15h20.'],
                 ['colis', 'moyenne', 'Sac abandonné près de l\'entrée, propriétaire retrouvé après 10 min.']];
-        $nbJ = 14; $ouverts = 0; $tour = 0;
+        $nbJ = 14; $ouverts = 0; $tour = 0; $occupes = [];
         for ($j = $nbJ; $j >= 0; $j--) {
             $jour = strtotime(date('Y-m-d', $now - $j * 86400));
             foreach ($sites as $si => $s) {
@@ -98,8 +99,15 @@ function ptDemoCharger(int $userId = 0, ?int $now = null): array {
                     $enCours = $pDeb <= $now && $pFin > $now;
                     if ($pDeb > $now) continue;                                  // vacations futures : non créées
                     if ($enCours && $ouverts >= 2) continue;                     // deux agents en poste suffisent
-                    $as = $aff[$si]; $aid = $E['agents'][$as[($j + $hi + $tour++) % count($as)]];
-                    if ($enCours && $aid === $E['agents'][0]) $aid = $E['agents'][$as[1] ?? $as[0]] ;   // l'agent de votre téléphone reste libre
+                    // Un agent du type demandé par le créneau (l'agent de votre téléphone reste libre pendant les créneaux en cours)
+                    $typeSlot = $si === 2 ? 'ssiap1' : ($si === 0 && $hDeb >= 19 ? 'cynophile' : 'ads');
+                    $libre = function ($ai) use ($occupes, $enCours, $pDeb) { return !($enCours && $ai === 0) && (!isset($occupes[$ai]) || $occupes[$ai] <= $pDeb - 3600); };
+                    $cand = array_values(array_filter($aff[$si], function ($ai) use ($typesDemo, $typeSlot, $libre) { return $typesDemo[$ai] === $typeSlot && $libre($ai); }));
+                    if (!$cand) $cand = array_values(array_filter($aff[$si], $libre));
+                    if (!$cand) continue;   // personne de libre : créneau non tenu (visible comme « manqué »)
+                    $aiChoisi = $cand[($j + $hi + $tour) % count($cand)];
+                    $occupes[$aiChoisi] = $enCours ? PHP_INT_MAX : $pFin + 15 * 60;   // un agent ne tient qu'un poste à la fois (1 h de repos)
+                    $tour++; $aid = $E['agents'][$aiChoisi];
                     $r = mt_rand(1, 100);
                     $retard = $r <= 10 ? mt_rand(8, 26) * 60 : -mt_rand(1, 12) * 60;
                     $deb = $pDeb + $retard;

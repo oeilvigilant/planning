@@ -53,6 +53,15 @@ function ptSupervision(?int $now = null): array {
         if ($rondeRetard) $alertes[] = ['orange', 'fa-route', 'Ronde en retard', 'rondes.php?site=' . $id];
         if ($tent) $alertes[] = ['orange', 'fa-ban', $tent . ' pointage(s) refusé(s)', 'agents.php'];
         foreach ($pres as $p) if (array_intersect(explode(',', (string)$p['alertes']), ['hors_zone', 'retard'])) { $alertes[] = ['orange', 'fa-location-crosshairs', 'Prise de service à vérifier', 'pointages.php?site=' . $id]; break; }
+        // Pointages attendus : créneaux en cours (y compris une nuit commencée la veille) et prochain créneau
+        $prochain = null;
+        foreach (array_merge(ptCreneauxStatut($id, date('Y-m-d', $now - 86400), $now, $postes), ptCreneauxStatut($id, $jour, $now, $postes)) as $c) {
+            $quoi = date('H\hi', $c['debut']) . ' · ' . ptTypeLibelle($c['type']);
+            if ($c['statut'] === 'a_venir' && $c['debut'] - $now <= 3 * 3600 && !$prochain) $prochain = $quoi;
+            if ($now < $c['debut'] || $now >= $c['fin']) continue;
+            if ($c['statut'] === 'retard') $alertes[] = ['orange', 'fa-clock', 'Pointage en retard : ' . $quoi . ' (+' . $c['retard_min'] . ' min)', 'couverture.php?site=' . $id];
+            if ($c['statut'] === 'manque') $alertes[] = ['rouge', 'fa-circle-xmark', 'Pointage manqué : ' . $quoi, 'couverture.php?site=' . $id];
+        }
         $niveau = 'ok';
         foreach ($alertes as $a) { if ($a[0] === 'rouge') { $niveau = 'alerte'; break; } $niveau = 'attention'; }
         if ($niveau === 'ok' && !$requis && !$pres) $niveau = 'calme';
@@ -63,7 +72,7 @@ function ptSupervision(?int $now = null): array {
             $segs[] = [round(($a - $d0) / 864, 2), round(($b - $a) / 864, 2), $r === 0 ? 'hors' : ($p >= $r ? 'ok' : ($p > 0 ? 'partiel' : 'vide'))];
         }
         $sites[] = [
-            'id' => $id, 'nom' => $m['nom'], 'client' => (string)$m['client_nom'], 'niveau' => $niveau,
+            'id' => $id, 'nom' => $m['nom'], 'client' => (string)$m['client_nom'], 'niveau' => $niveau, 'prochain' => $prochain,
             'requis' => $requis, 'presents' => count($pres), 'taux' => $j['taux'] === null ? null : (int)round($j['taux'] * 100),
             'agents' => array_map(function ($p) use ($now) {
                 return ['nom' => $p['prenom'] . ' ' . mb_strtoupper(mb_substr($p['nom'], 0, 1)) . '.', 'type' => ptTypeLibelle($p['pt_type_agent']),

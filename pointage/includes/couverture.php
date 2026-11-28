@@ -35,6 +35,7 @@ function ptCouvertureJour(int $missionId, string $jour, ?int $now = null, ?array
         if ($b <= $a) continue;
         $agents[] = ['prenom' => $s['prenom'], 'nom' => $s['nom'], 'matricule' => $s['matricule'], 'type' => $s['pt_type_agent'],
                      'a' => $a, 'b' => $b, 'en_cours' => !$s['fin_retenu'], 'statut' => $s['statut'],
+                     'prise' => strtotime($s['debut_retenu']), 'fin_pointee' => $s['fin_retenu'] ? strtotime($s['fin_retenu']) : null,
                      'alertes' => array_values(array_filter(explode(',', (string)$s['alertes']), function ($x) { return $x !== 'hors_ligne'; })), 'service_id' => (int)$s['id']];
     }
 
@@ -82,10 +83,104 @@ function ptCouvertureJour(int $missionId, string $jour, ?int $now = null, ?array
     $st = $db->prepare("SELECT * FROM pt_couverture_jours WHERE mission_id = ? AND jour = ?");
     $st->execute([$missionId, $jour]);
 
-    return ['jour' => $jour, 'debut' => $d0, 'fin' => $d1, 'fin_calc' => $finCalc, 'creneaux' => $creneaux, 'segments' => $segments, 'trous' => $trous,
+    return ['mission_id' => $missionId, 'jour' => $jour, 'debut' => $d0, 'fin' => $d1, 'fin_calc' => $finCalc, 'creneaux' => $creneaux, 'segments' => $segments, 'trous' => $trous,
             'taux' => $minReq > 0 ? $minCouv / $minReq : null, 'min_requises' => (int)round($minReq), 'min_couvertes' => (int)round($minCouv),
             'agents' => $agents, 'evenements' => $evs, 'rondes' => $rondes, 'valide' => $st->fetch() ?: null,
             'aujourdhui' => $jour === date('Y-m-d', $now), 'futur' => $d0 > $now];
+}
+
+/**
+ * Pointages attendus d'une journée : un élément par créneau prévu qui commence ce jour-là.
+ * statut : a_venir (pas encore commencé), attente (commencé, dans la tolérance), retard (tolérance dépassée),
+ *          manque (délai « poste non pris » dépassé, ou créneau passé, sans assez d'arrivées), ok, ok_retard (tous arrivés, au moins un en retard),
+ *          continu (poste 24 h/24 : suivi par la ligne de présence).
+ * arrivees : [['agent_id', 'nom', 'heure', 'retard_min', 'service_id']], manquants : nombre d'agents qui ne sont pas venus.
+ */
+function ptCreneauxStatut(int $missionId, string $jour, ?int $now = null, ?array $postes = null): array {
+    $now = $now ?? time();
+    $postes = $postes ?? ptPostes($missionId);
+    $creneaux = ptCreneauxJour($missionId, $jour, $postes);
+    if (!$creneaux) return [];
+    usort($creneaux, function ($a, $b) { return $a['debut'] <=> $b['debut']; });
+    $tol = max(0, (int)getParam('pointage_tolerance_min', '5')) * 60;
+    $nonPris = max(5, (int)getParam('pointage_alerte_non_pris_min', '15')) * 60;
+    $d0 = strtotime($jour);
+    $st = getDB()->prepare("SELECT s.id, s.agent_id, s.debut_reel, s.fin_retenu, a.prenom, a.nom, a.pt_type_agent FROM pt_services s JOIN agents a ON a.id = s.agent_id
+        WHERE s.mission_id = ? AND s.statut <> 'annule' AND s.debut_reel >= ? AND s.debut_reel < ? ORDER BY s.debut_reel");
+    $st->execute([$missionId, date('Y-m-d H:i:s', $d0 - 3 * 3600), date('Y-m-d H:i:s', $d0 + 2 * 86400)]);
+    $services = $st->fetchAll();
+    $pris = [];
+    $res = [];
+    foreach ($creneaux as $c) {
+        $h24 = ($c['fin'] - $c['debut']) >= 86400;
+        $r = $c + ['h24' => $h24, 'arrivees' => [], 'manquants' => 0, 'statut' => 'a_venir', 'retard_min' => 0];
+        if ($h24) { $r['statut'] = $c['debut'] > $now ? 'a_venir' : 'continu'; $res[] = $r; continue; }
+        // Arrivées : prise de service entre 2 h avant le début et la fin du créneau. D'abord les agents du bon type
+        // (ou sans type) ; s'il en manque, un agent présent d'un autre type compte aussi (signalé) — comme sur la ligne de présence.
+        foreach ([true, false] as $memeType) {
+            foreach ($services as $s) {
+                if (count($r['arrivees']) >= $c['nb'] || isset($pris[$s['id']])) continue;
+                $t = strtotime($s['debut_reel']);
+                if ($t < $c['debut'] - 2 * 3600 || $t >= $c['fin']) continue;
+                $ok = !$s['pt_type_agent'] || $s['pt_type_agent'] === $c['type'];
+                if ($ok !== $memeType) continue;
+                $pris[$s['id']] = 1;
+                $r['arrivees'][] = ['agent_id' => (int)$s['agent_id'], 'nom' => $s['prenom'] . ' ' . $s['nom'], 'heure' => date('H\hi', $t),
+                                    'retard_min' => $t - $c['debut'] > $tol ? (int)round(($t - $c['debut']) / 60) : 0, 'service_id' => (int)$s['id'],
+                                    'autre_type' => $ok ? null : ptTypeLibelle($s['pt_type_agent'])];
+            }
+        }
+        $r['manquants'] = max(0, $c['nb'] - count($r['arrivees']));
+        $enRetard = array_filter($r['arrivees'], function ($a) { return $a['retard_min'] > 0; });
+        if ($c['debut'] > $now) $r['statut'] = 'a_venir';
+        elseif (!$r['manquants']) $r['statut'] = $enRetard ? 'ok_retard' : 'ok';
+        elseif ($now >= $c['fin'] || $now >= $c['debut'] + $nonPris) $r['statut'] = 'manque';
+        elseif ($now > $c['debut'] + $tol) $r['statut'] = 'retard';
+        else $r['statut'] = 'attente';
+        $r['retard_min'] = $c['debut'] <= $now ? (int)floor((min($now, $c['fin']) - $c['debut']) / 60) : 0;
+        $res[] = $r;
+    }
+    return $res;
+}
+
+/** Libellé et classe d'un statut de créneau. */
+function ptCreneauLibelle(array $c): array {
+    $h = date('H\hi', $c['debut']);
+    switch ($c['statut']) {
+        case 'a_venir': return ['À faire à ' . $h, 'avenir', 'fa-hourglass-start'];
+        case 'attente': return ['En attente de pointage', 'attente', 'fa-hourglass-half'];
+        case 'retard':  return ['En retard (+' . $c['retard_min'] . ' min)', 'retard', 'fa-clock'];
+        case 'manque':  return [$c['manquants'] . ' pointage(s) manqué(s)', 'manque', 'fa-circle-xmark'];
+        case 'ok_retard': return ['Fait, avec retard', 'okretard', 'fa-circle-check'];
+        case 'continu': return ['Présence continue', 'continu', 'fa-infinity'];
+        default: return ['Fait à l\'heure', 'ok', 'fa-circle-check'];
+    }
+}
+
+/**
+ * Relance les agents affectés au site (du type demandé, ou tous), qui ne sont pas en service : notification urgente.
+ * Renvoie ['agents' => [[id, nom, telephone, notifie (nb d'appareils)]], 'notifies' => n].
+ */
+function ptRelancerAgents(int $missionId, ?string $type, ?int $debut = null): array {
+    $db = getDB();
+    $site = ptSite($missionId);
+    $st = $db->prepare("SELECT a.id, a.prenom, a.nom, a.telephone, a.pt_type_agent FROM mission_agents ma JOIN agents a ON a.id = ma.agent_id AND a.actif = 1
+        WHERE ma.mission_id = ? AND (? IS NULL OR COALESCE(a.pt_type_agent, ?) = ?)
+          AND NOT EXISTS (SELECT 1 FROM pt_services s WHERE s.agent_id = a.id AND s.fin_retenu IS NULL AND s.statut <> 'annule')
+        ORDER BY a.nom, a.prenom");
+    $st->execute([$missionId, $type, $type, $type]);
+    $agents = []; $n = 0;
+    foreach ($st->fetchAll() as $a) {
+        $nb = 0;
+        try {
+            $nb = ptNotifierAgent((int)$a['id'], 'Votre responsable vous relance',
+                ($debut ? 'Le poste ' . ptTypeLibelle($type) . ' de ' . date('H\hi', $debut) . ' sur ' : 'Poste sur ') . ($site['nom'] ?? 'votre site')
+                . ' n\'est pas pointé. Pointez votre prise de service, ou appelez votre responsable.', 'app.php', true);
+        } catch (Throwable $e) { error_log('OV Pointage — relance : ' . $e->getMessage()); }
+        if ($nb) $n++;
+        $agents[] = ['id' => (int)$a['id'], 'nom' => $a['prenom'] . ' ' . $a['nom'], 'telephone' => (string)$a['telephone'], 'notifie' => $nb];
+    }
+    return ['agents' => $agents, 'notifies' => $n];
 }
 
 /** Valide (ou dé-valide) la couverture d'une journée pour le client. */
@@ -147,8 +242,14 @@ function ptFriseJour(array $j, string $vue = 'admin', int $delai = 0): string {
         $alerte = !$client && $g['alertes'];
         $tip = $nom . ' · ' . date('H\hi', $g['a']) . ' → ' . ($g['en_cours'] ? 'en cours' : date('H\hi', $g['b']))
              . ($alerte ? ' · ' . implode(', ', array_map('ptLibelleAlerte', $g['alertes'])) : '');
-        $h .= '<div class="cv-piste cv-agent"><i class="cv-barre' . ($g['en_cours'] ? ' en-cours' : '') . ($alerte ? ' alerte' : '') . '" style="left:' . ptPctJour($g['a'], $d0)
-            . '%;width:' . ptPctJour($d0 + ($g['b'] - $g['a']), $d0) . '%" title="' . h($tip) . '"><span>' . h($nom) . '</span></i></div>';
+        $tagB = $client ? 'i' : 'a';
+        $lienB = $client ? '' : ' href="pointages.php?statut=tous&amp;site=' . (int)$j['mission_id'] . '&amp;du=' . date('Y-m-d', $g['prise']) . '&amp;au=' . date('Y-m-d', $g['prise']) . '"';
+        $h .= '<div class="cv-piste cv-agent"><' . $tagB . $lienB . ' class="cv-barre' . ($g['en_cours'] ? ' en-cours' : '') . ($alerte ? ' alerte' : '') . '" style="left:' . ptPctJour($g['a'], $d0)
+            . '%;width:' . ptPctJour($d0 + ($g['b'] - $g['a']), $d0) . '%" title="' . h($tip) . '"><span>' . h($nom) . '</span></' . $tagB . '>';
+        // Repères de pointage : prise et fin de service (heures pointées)
+        if ($g['prise'] >= $d0 && $g['prise'] < $j['fin']) $h .= '<s class="cv-pt" style="left:' . ptPctJour($g['prise'], $d0) . '%" title="' . h('Prise de service ' . date('H\hi', $g['prise'])) . '">' . date('H\hi', $g['prise']) . '</s>';
+        if ($g['fin_pointee'] && $g['fin_pointee'] > $d0 && $g['fin_pointee'] <= $j['fin']) $h .= '<s class="cv-pt fin" style="left:' . ptPctJour($g['fin_pointee'], $d0) . '%" title="' . h('Fin de service ' . date('H\hi', $g['fin_pointee'])) . '">' . date('H\hi', $g['fin_pointee']) . '</s>';
+        $h .= '</div>';
     }
     return $h . '</div>';
 }

@@ -76,3 +76,4 @@ body.sv-plein .sv-fil { top: 18px; max-height: calc(100vh - 36px); }
 @media (max-width: 1199px) { .sv-corps { grid-template-columns: 1fr; } .sv-fil { position: static; max-height: none; } }
 @media (max-width: 767px) { .sv-totaux { grid-template-columns: 1fr 1fr; } .sv-horloge { font-size: 1.6rem; } .sv-grille { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .sv-direct, .sv-pastille, .sv-site.alerte, .sv-site.entre, .sv-site.change, .sv-seg, .sv-f.neuf { animation: none !important; } }
+.sv-prochain { margin-top: 8px; font-size: .78rem; color: #93c5fd; font-weight: 600; }

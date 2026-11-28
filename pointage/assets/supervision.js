@@ -53,6 +53,7 @@
             + (alertes ? '<div class="sv-alertes">' + alertes + '</div>' : '')
             + '<div class="sv-ligne">' + ligne + '</div><div class="sv-axe"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>'
             + '<ul class="sv-agents">' + agents + '</ul>'
+            + (s.prochain ? '<div class="sv-prochain"><i class="fa fa-hourglass-start"></i> Prochain pointage : ' + esc(s.prochain) + '</div>' : '')
             + (s.dernier ? '<div class="sv-dernier"><i class="fa fa-clock-rotate-left"></i> ' + esc(s.dernier) + '</div>' : '')
             + '</article>';
     }

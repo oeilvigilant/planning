@@ -12,12 +12,74 @@ $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['date'] ?? '') ? $_GET['date']
 // Validation d'une journée : le client voit alors le prévu et les éventuels trous
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ptRequireAdmin('edit');
+    $retour = (string)($_POST['retour'] ?? '');
+    $retourOk = preg_match('/^\?[\w=&%.-]*$/', $retour) ? $retour : '?site=' . $site . '&date=' . $date;
+    // Relance des agents d'un créneau non pointé (notification urgente sur leur téléphone)
+    if (($_POST['action'] ?? '') === 'relancer') {
+        if (!ptCsrfCheck() || !$site) { ptFlash('danger', 'Action impossible, réessayez.'); ptRedirect('admin/couverture.php'); }
+        $type = isset(ptTypesAgent()[$_POST['type'] ?? '']) ? $_POST['type'] : null;
+        $r = ptRelancerAgents($site, $type, (int)($_POST['debut'] ?? 0) ?: null);
+        $sans = array_filter($r['agents'], function ($a) { return !$a['notifie']; });
+        if (!$r['agents']) ptFlash('warning', 'Aucun agent ' . ($type ? ptTypeLibelle($type) . ' ' : '') . 'disponible n\'est affecté à ce site : affectez-en un dans la fiche du site.');
+        else ptFlash($r['notifies'] ? 'success' : 'warning', 'Relance envoyée : ' . $r['notifies'] . ' agent(s) prévenu(s) sur leur téléphone.'
+            . ($sans ? ' Sans notifications activées : ' . implode(', ', array_map(function ($a) { return $a['nom'] . ($a['telephone'] ? ' (' . $a['telephone'] . ')' : ''); }, $sans)) . ' — appelez-les.' : ''));
+        ptRedirect('admin/couverture.php' . $retourOk);
+    }
     $jour = preg_match('/^\d{4}-\d{2}-\d{2}$/', $_POST['jour'] ?? '') ? $_POST['jour'] : '';
     if (!ptCsrfCheck() || !$site || !$jour) { ptFlash('danger', 'Action impossible, réessayez.'); ptRedirect('admin/couverture.php'); }
     if (($_POST['action'] ?? '') === 'devalider') { ptCouvertureDevalider($site, $jour); ptFlash('success', 'Validation retirée : le client ne voit plus le détail de cette journée.'); }
     else { ptCouvertureValider($site, $jour, (int)($user['id'] ?? 0), (string)($_POST['commentaire'] ?? '')); ptFlash('success', 'Journée du ' . date('d/m', strtotime($jour)) . ' validée : visible par le client.'); }
-    $retour = (string)($_POST['retour'] ?? '');
-    ptRedirect('admin/couverture.php' . (preg_match('/^\?[\w=&%.-]*$/', $retour) ? $retour : '?site=' . $site . '&date=' . $date));
+    ptRedirect('admin/couverture.php' . $retourOk);
+}
+
+/** Agents affectés au site (du type donné), pas en service : pour les appeler ou leur écrire. */
+function cvContacts(int $site, string $type): array {
+    $st = getDB()->prepare("SELECT a.prenom, a.nom, a.telephone FROM mission_agents ma JOIN agents a ON a.id = ma.agent_id AND a.actif = 1
+        WHERE ma.mission_id = ? AND COALESCE(a.pt_type_agent, ?) = ?
+          AND NOT EXISTS (SELECT 1 FROM pt_services s WHERE s.agent_id = a.id AND s.fin_retenu IS NULL AND s.statut <> 'annule') ORDER BY a.nom");
+    $st->execute([$site, $type, $type]);
+    return $st->fetchAll();
+}
+
+/** Pointages attendus d'une journée : un repère par créneau (à faire, en retard, manqué, fait), avec relance. */
+function cvCreneaux(array $m, string $jour, string $retour): void {
+    $liste = ptCreneauxStatut((int)$m['id'], $jour);
+    if (!$liste) return;
+    echo '<div class="cv-creneaux">';
+    foreach ($liste as $c) {
+        [$lib, $cls, $ic] = ptCreneauLibelle($c);
+        $h24 = $c['h24'];
+        $titre = ($h24 ? '24 h/24' : date('H\hi', $c['debut']) . ' → ' . date('H\hi', $c['fin'])) . ' · ' . $c['nb'] . ' × ' . ptTypeLibelle($c['type']);
+        echo '<div class="cv-cr ' . $cls . '"><div class="cv-cr-t"><i class="fa ' . $ic . '"></i> <strong>' . h($titre) . '</strong> · ' . h($lib) . '</div>';
+        if ($c['arrivees']) {
+            echo '<div class="cv-cr-a">' . implode(' · ', array_map(function ($a) use ($c) {
+                return '<span>' . h($a['nom']) . ' ' . h($a['heure']) . ($a['retard_min'] ? ' <b>(+' . $a['retard_min'] . ' min)</b>' : '')
+                    . (!empty($a['autre_type']) ? ' <em class="text-warning-emphasis">(' . h($a['autre_type']) . ' au lieu de ' . h(ptTypeLibelle($c['type'])) . ')</em>' : '') . '</span>';
+            }, $c['arrivees'])) . '</div>';
+        }
+        // Relance : créneau en cours non pointé (en attente, en retard ou manqué alors qu'il n'est pas fini)
+        if (in_array($c['statut'], ['attente', 'retard', 'manque'], true) && time() < $c['fin'] && ptAdminCan('edit')) {
+            $ag = cvContacts((int)$m['id'], $c['type']);
+            echo '<div class="cv-cr-r"><form method="post" class="d-inline">' . ptCsrfField()
+                . '<input type="hidden" name="action" value="relancer"><input type="hidden" name="site" value="' . (int)$m['id'] . '">'
+                . '<input type="hidden" name="type" value="' . h($c['type']) . '"><input type="hidden" name="debut" value="' . (int)$c['debut'] . '">'
+                . '<input type="hidden" name="retour" value="' . h($retour) . '">'
+                . '<button class="btn btn-sm btn-danger"><i class="fa fa-bell me-1"></i>Relancer</button></form>';
+            foreach ($ag as $a) {
+                if (!$a['telephone']) continue;
+                $tel = preg_replace('/[^\d+]/', '', $a['telephone']);
+                echo ' <a class="btn btn-sm btn-outline-secondary" href="tel:' . h($tel) . '" title="Appeler"><i class="fa fa-phone me-1"></i>' . h($a['prenom'] . ' ' . mb_substr($a['nom'], 0, 1) . '.') . '</a>'
+                   . '<a class="btn btn-sm btn-outline-success ms-1" target="_blank" rel="noopener" href="https://wa.me/' . h(ptTelWhatsapp($a['telephone'])) . '?text='
+                   . h(rawurlencode('Bonjour, votre poste ' . ptTypeLibelle($c['type']) . ' de ' . date('H\hi', $c['debut']) . ' sur ' . $m['nom'] . ' n\'est pas pointé. Où en êtes-vous ?')) . '" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>';
+            }
+            if (!$ag) echo ' <span class="small text-muted">Aucun agent ' . h(ptTypeLibelle($c['type'])) . ' disponible affecté au site.</span>';
+            echo '</div>';
+        } elseif ($c['statut'] === 'manque' && ptAdminCan('create')) {
+            echo '<div class="cv-cr-r"><a class="small" href="pointages.php?site=' . (int)$m['id'] . '&amp;du=' . date('Y-m-d', $c['debut']) . '&amp;au=' . date('Y-m-d', $c['debut']) . '&amp;statut=tous">Oubli de pointage ? Ajouter le service</a></div>';
+        }
+        echo '</div>';
+    }
+    echo '</div>';
 }
 
 $sitesM = $db->query("SELECT m.*, c.nom AS client_nom FROM missions m LEFT JOIN clients c ON c.id = m.client_id
@@ -37,7 +99,8 @@ function cvLigne(array $j, array $m, string $retour, bool $avecSite, int $delai)
             <?php else: ?><?= h($jl . ' ' . date('d/m', $j['debut'])) ?><small><?= $j['aujourdhui'] ? 'aujourd\'hui · en direct' : count($j['agents']) . ' présence(s)' ?></small><?php endif; ?></div>
         <div><?= ptFriseJour($j, 'admin', $delai) ?>
             <?php if ($j['trous']): ?><div class="cv-trous"><i class="fa fa-triangle-exclamation me-1"></i><?= implode(' · ', array_map(function ($t) {
-                return date('H\hi', $t[0]) . '–' . date('H\hi', $t[1]) . ' (' . $t[2] . ' manquant' . ($t[2] > 1 ? 's' : '') . ')'; }, array_slice($j['trous'], 0, 4))) . (count($j['trous']) > 4 ? ' …' : '') ?></div><?php endif; ?></div>
+                return date('H\hi', $t[0]) . '–' . date('H\hi', $t[1]) . ' (' . $t[2] . ' manquant' . ($t[2] > 1 ? 's' : '') . ')'; }, array_slice($j['trous'], 0, 4))) . (count($j['trous']) > 4 ? ' …' : '') ?></div><?php endif; ?>
+            <?php cvCreneaux($m, $j['jour'], $retour); ?></div>
         <div class="cv-actions">
             <div class="cv-taux <?= $niv ?>" data-compteur="<?= $taux === null ? '' : (int)round($taux * 100) ?>"><?= $taux === null ? 'Pas de besoin' : round($taux * 100) . ' %' ?></div>
             <?php if ($j['futur']): ?>
