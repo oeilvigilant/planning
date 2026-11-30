@@ -17,6 +17,11 @@ $devis->execute([$id]);
 $devis = $devis->fetch();
 if (!$devis) { header('Location: index.php'); exit; }
 
+// Jours devenus fériés (ou plus fériés) depuis la saisie : heures remises dans les bonnes colonnes avant affichage
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && ($nReclasse = reclasserLignesDevis($id))) {
+    flash('warning', "$nReclasse date(s) de ce devis ont changé de type (jour férié calculé automatiquement) : leurs heures ont été reportées dans la bonne colonne (férié, dimanche…). Vérifiez le total.");
+}
+
 // Charger les profils
 $profils = $db->prepare("SELECT * FROM devis_profils WHERE devis_id = ? ORDER BY ordre, id");
 $profils->execute([$id]);

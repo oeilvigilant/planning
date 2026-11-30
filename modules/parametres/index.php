@@ -461,8 +461,10 @@ if (!empty($_SESSION['feries_recalc']) && canDo('parametres', 'edit')) {
     unset($_SESSION['feries_recalc']);
     $nRecalc = 0;
     foreach ([(int)date('Y') - 1, (int)date('Y'), (int)date('Y') + 1] as $anR) $nRecalc += recalculerHeuresAnnee($anR);
+    $nDevis = reclasserLignesDevis(null);   // devis (même pour plusieurs années à l'avance) : heures dans les bonnes colonnes
     $feriesMsg = $nRecalc ? "Heures du planning recalculées : $nRecalc ligne(s) mise(s) à jour avec les jours fériés (" . ((int)date('Y') - 1) . ' à ' . ((int)date('Y') + 1) . ').'
                           : 'Heures du planning vérifiées (' . ((int)date('Y') - 1) . ' à ' . ((int)date('Y') + 1) . ') : rien à changer.';
+    $feriesMsg .= ' ' . ($nDevis ? "Devis : $nDevis date(s) reclassée(s) dans la bonne colonne (férié, dimanche…)." : 'Devis : rien à reclasser.');
 }
 $feriesAn = max(2000, min(2100, (int)($_GET['feries_an'] ?? date('Y'))));
 $feriesListe = joursFeriesAnnee($feriesAn);

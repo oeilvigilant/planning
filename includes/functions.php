@@ -824,6 +824,35 @@ function getJoursFeries(int $annee): array {
 }
 
 /**
+ * Devis : remet les heures de chaque date dans les colonnes de son type de jour (normal, dimanche, férié, dimanche férié),
+ * jour et nuit séparément, sans changer le total. Utile quand une date devient (ou cesse d'être) fériée après la saisie :
+ * sinon ses heures resteraient dans une colonne grisée, perdues au prochain enregistrement.
+ * $devisId : un seul devis, ou tous (null). Renvoie le nombre de lignes corrigées.
+ */
+function reclasserLignesDevis(?int $devisId = null): int {
+    $db = getDB();
+    try { ensureDevisSchema(); } catch (Throwable $e) {}   // colonnes « dimanche férié » ajoutées si besoin
+    $sql = "SELECT dl.* FROM devis_lignes dl" . ($devisId ? " JOIN devis_profils dp ON dp.id = dl.profil_id WHERE dp.devis_id = " . (int)$devisId : '');
+    try { $lignes = $db->query($sql)->fetchAll(); } catch (PDOException $e) { return 0; }
+    $upd = $db->prepare("UPDATE devis_lignes SET h_jn=?, h_nn=?, h_jd=?, h_nd=?, h_jf=?, h_nf=?, h_jdf=?, h_ndf=? WHERE id=?");
+    $n = 0;
+    foreach ($lignes as $l) {
+        $f = isFerie($l['date']); $d = isDimanche($l['date']);
+        $jour = (float)$l['h_jn'] + (float)$l['h_jd'] + (float)$l['h_jf'] + (float)$l['h_jdf'];
+        $nuit = (float)$l['h_nn'] + (float)$l['h_nd'] + (float)$l['h_nf'] + (float)$l['h_ndf'];
+        $cible = ['h_jn' => 0.0, 'h_nn' => 0.0, 'h_jd' => 0.0, 'h_nd' => 0.0, 'h_jf' => 0.0, 'h_nf' => 0.0, 'h_jdf' => 0.0, 'h_ndf' => 0.0];
+        [$cj, $cn] = $f && $d ? ['h_jdf', 'h_ndf'] : ($f ? ['h_jf', 'h_nf'] : ($d ? ['h_jd', 'h_nd'] : ['h_jn', 'h_nn']));
+        $cible[$cj] = $jour; $cible[$cn] = $nuit;
+        $change = false;
+        foreach ($cible as $k => $v) if (abs((float)$l[$k] - $v) > 0.001) $change = true;
+        if (!$change) continue;
+        $upd->execute(array_merge(array_values($cible), [$l['id']]));
+        $n++;
+    }
+    return $n;
+}
+
+/**
  * Recalcule les minutes par type (normal, nuit, dimanche, férié…) des lignes de planning d'une année
  * après un changement des jours fériés. Renvoie le nombre de lignes dont le calcul a changé.
  */

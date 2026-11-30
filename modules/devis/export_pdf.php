@@ -15,6 +15,7 @@ $devis = $db->prepare("SELECT * FROM devis WHERE id = ?");
 $devis->execute([$id]);
 $devis = $devis->fetch();
 if (!$devis) { header('Location: index.php'); exit; }
+reclasserLignesDevis($id);   // heures dans les bonnes colonnes (jours fériés calculés automatiquement)
 
 $profils = $db->prepare("SELECT * FROM devis_profils WHERE devis_id = ? ORDER BY ordre, id");
 $profils->execute([$id]);
