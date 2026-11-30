@@ -745,15 +745,106 @@ function generateMatricule(string $sexe = 'M', int $year = 0): string {
 
 // ── Jours fériés & Types de jours ───────────────────────────────────────────
 
+/** Dimanche de Pâques (calendrier grégorien, algorithme de Meeus/Butcher) — sans dépendre de l'extension « calendar ». */
+function datePaques(int $annee): string {
+    $a = $annee % 19; $b = intdiv($annee, 100); $c = $annee % 100;
+    $d = intdiv($b, 4); $e = $b % 4; $f = intdiv($b + 8, 25); $g = intdiv($b - $f + 1, 3);
+    $h = (19 * $a + $b - $d - $g + 15) % 30; $i = intdiv($c, 4); $k = $c % 4;
+    $l = (32 + 2 * $e + 2 * $i - $h - $k) % 7; $m = intdiv($a + 11 * $h + 22 * $l, 451);
+    $mois = intdiv($h + $l - 7 * $m + 114, 31); $jour = (($h + $l - 7 * $m + 114) % 31) + 1;
+    return sprintf('%04d-%02d-%02d', $annee, $mois, $jour);
+}
+
+/**
+ * Jours fériés légaux en France pour une année, calculés automatiquement :
+ * 8 fixes + 3 mobiles (Pâques + 1, + 39, + 50 jours). Option Alsace-Moselle : Vendredi saint et 26 décembre.
+ * Renvoie [clé => [date Y-m-d, nom]].
+ */
+function joursFeriesLegaux(int $annee, bool $alsace = false): array {
+    $p = strtotime(datePaques($annee) . ' 12:00:00');
+    $j = function (int $n) use ($p) { return date('Y-m-d', $p + $n * 86400); };
+    $l = [
+        'jour_an'    => ["$annee-01-01", 'Jour de l\'An'],
+        'paques'     => [$j(1), 'Lundi de Pâques'],
+        'travail'    => ["$annee-05-01", 'Fête du Travail'],
+        'victoire'   => ["$annee-05-08", 'Victoire 1945'],
+        'ascension'  => [$j(39), 'Ascension'],
+        'pentecote'  => [$j(50), 'Lundi de Pentecôte'],
+        'nationale'  => ["$annee-07-14", 'Fête nationale'],
+        'assomption' => ["$annee-08-15", 'Assomption'],
+        'toussaint'  => ["$annee-11-01", 'Toussaint'],
+        'armistice'  => ["$annee-11-11", 'Armistice 1918'],
+        'noel'       => ["$annee-12-25", 'Noël'],
+    ];
+    if ($alsace) {
+        $l['vendredi_saint'] = [$j(-2), 'Vendredi saint (Alsace-Moselle)'];
+        $l['saint_etienne']  = ["$annee-12-26", 'Saint-Étienne (Alsace-Moselle)'];
+    }
+    return $l;
+}
+
+/** Fériés légaux que la société ne compte pas (ex. lundi de Pentecôte travaillé : journée de solidarité). */
+function feriesDesactives(): array {
+    return array_values(array_filter(explode(',', getParam('feries_desactives', ''))));
+}
+
+/**
+ * Tous les jours fériés d'une année : fériés légaux calculés (sauf désactivés) + jours ajoutés à la main
+ * (ceux de l'année, et les « récurrents » reportés au même jour chaque année).
+ * Les anciennes saisies manuelles d'un férié légal sont ignorées : il est géré automatiquement (et sa désactivation est respectée).
+ * Renvoie [date => ['nom', 'source' => 'auto'|'manuel', 'cle' | 'id']], trié par date.
+ */
+function joursFeriesAnnee(int $annee): array {
+    $res = [];
+    $off = feriesDesactives();
+    foreach (joursFeriesLegaux($annee, getParam('feries_alsace', '0') === '1') as $cle => [$date, $nom]) {
+        if (!in_array($cle, $off, true)) $res[$date] = ['nom' => $nom, 'source' => 'auto', 'cle' => $cle];
+    }
+    $datesLegales = array_column(joursFeriesLegaux($annee, true), 0);
+    try {
+        $stmt = getDB()->prepare("SELECT id, date, nom, recurrent FROM jours_feries WHERE YEAR(date) = ? OR recurrent = 1 ORDER BY date");
+        $stmt->execute([$annee]);
+        foreach ($stmt->fetchAll() as $r) {
+            $md = substr($r['date'], 5);
+            if (!checkdate((int)substr($md, 0, 2), (int)substr($md, 3, 2), $annee)) continue;   // 29 février
+            $date = "$annee-$md";
+            if ((int)substr($r['date'], 0, 4) !== $annee && !(int)$r['recurrent']) continue;
+            if (isset($res[$date]) || in_array($date, $datesLegales, true)) continue;
+            $res[$date] = ['nom' => $r['nom'], 'source' => 'manuel', 'id' => (int)$r['id']];
+        }
+    } catch (PDOException $e) {}
+    ksort($res);
+    return $res;
+}
+
 function getJoursFeries(int $annee): array {
     static $cache = [];
-    if (!isset($cache[$annee])) {
-        $db   = getDB();
-        $stmt = $db->prepare("SELECT date FROM jours_feries WHERE YEAR(date) = ?");
-        $stmt->execute([$annee]);
-        $cache[$annee] = array_column($stmt->fetchAll(), 'date');
-    }
+    if (!isset($cache[$annee])) $cache[$annee] = array_keys(joursFeriesAnnee($annee));
     return $cache[$annee];
+}
+
+/**
+ * Recalcule les minutes par type (normal, nuit, dimanche, férié…) des lignes de planning d'une année
+ * après un changement des jours fériés. Renvoie le nombre de lignes dont le calcul a changé.
+ */
+function recalculerHeuresAnnee(int $annee): int {
+    $db = getDB();
+    // Les lignes du 31/12 de l'année précédente peuvent déborder sur le 1er janvier
+    $stmt = $db->prepare("SELECT id, date_travail, heure_debut, heure_fin, min_normal, min_nuit, min_dimanche, min_nuit_dimanche, min_ferie_normal, min_ferie_nuit
+        FROM planning_lignes WHERE date_travail BETWEEN ? AND ?");
+    $stmt->execute([($annee - 1) . '-12-31', $annee . '-12-31']);
+    $upd = $db->prepare("UPDATE planning_lignes SET min_normal=?,min_nuit=?,min_dimanche=?,min_nuit_dimanche=?,min_ferie_normal=?,min_ferie_nuit=?,calcul_ok=1 WHERE id=?");
+    $n = 0;
+    foreach ($stmt->fetchAll() as $lig) {
+        if (!$lig['heure_debut'] || !$lig['heure_fin']) continue;
+        $m = calculerHeuresParType($lig['date_travail'], substr($lig['heure_debut'], 0, 5), substr($lig['heure_fin'], 0, 5));
+        $nouv = [(int)$m['normal'], (int)$m['nuit'], (int)$m['dimanche'], (int)$m['nuit_dimanche'], (int)$m['ferie_normal'], (int)$m['ferie_nuit']];
+        $anc = [(int)$lig['min_normal'], (int)$lig['min_nuit'], (int)$lig['min_dimanche'], (int)$lig['min_nuit_dimanche'], (int)$lig['min_ferie_normal'], (int)$lig['min_ferie_nuit']];
+        if ($nouv === $anc) continue;
+        $upd->execute(array_merge($nouv, [$lig['id']]));
+        $n++;
+    }
+    return $n;
 }
 
 function isFerie(string $date): bool {

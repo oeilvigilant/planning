@@ -255,23 +255,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && canDo('parametres','edit')) {
         header('Location: index.php'); exit;
     }
 
+    // Jours fériés : les légaux sont calculés automatiquement chaque année ; on règle lesquels compter
+    if ($action === 'feries_reglages') {
+        $comptes = array_intersect(array_keys(joursFeriesLegaux((int)date('Y'), true)), (array)($_POST['feries_comptes'] ?? []));
+        setParam('feries_desactives', implode(',', array_values(array_diff(array_keys(joursFeriesLegaux((int)date('Y'), false)), $comptes))));
+        setParam('feries_alsace', isset($_POST['feries_alsace']) ? '1' : '0');
+        $_SESSION['feries_recalc'] = 1;
+        flash('success', 'Réglage des jours fériés enregistré.');
+        header('Location: index.php?tab=feries'); exit;
+    }
+
     if ($action === 'add_ferie') {
         $date = $_POST['ferie_date'] ?? '';
-        $nom  = $_POST['ferie_nom']  ?? '';
+        $nom  = trim($_POST['ferie_nom'] ?? '');
         if ($date && $nom) {
             try {
                 $db->prepare("INSERT INTO jours_feries (date, nom, recurrent, annee) VALUES (?,?,?,?)")
                    ->execute([$date, $nom, isset($_POST['ferie_recurrent'])?1:0, date('Y',strtotime($date))]);
+                $_SESSION['feries_recalc'] = 1;
                 flash('success','Jour férié ajouté.');
             } catch (Exception $e) { flash('danger','Date déjà existante.'); }
         }
-        header('Location: index.php#feries'); exit;
+        header('Location: index.php?tab=feries&feries_an=' . (int)date('Y', strtotime($date ?: 'now'))); exit;
     }
 
     if ($action === 'del_ferie') {
         $id = (int)($_POST['ferie_id'] ?? 0);
-        if ($id) $db->prepare("DELETE FROM jours_feries WHERE id=?")->execute([$id]);
-        header('Location: index.php#feries'); exit;
+        if ($id) { $db->prepare("DELETE FROM jours_feries WHERE id=?")->execute([$id]); $_SESSION['feries_recalc'] = 1; }
+        header('Location: index.php?tab=feries'); exit;
+    }
+
+    if ($action === 'feries_recalc') {
+        $_SESSION['feries_recalc'] = 1;
+        header('Location: index.php?tab=feries'); exit;
     }
 
     if ($action === 'save_carte') {
@@ -440,6 +456,16 @@ $taux   = $db->query("SELECT * FROM taux_horaires ORDER BY ordre")->fetchAll();
 $postes = $db->query("SELECT * FROM postes ORDER BY ordre, label")->fetchAll();
 $devisProfilsTypes = $db->query("SELECT * FROM devis_profils_types ORDER BY ordre, id")->fetchAll();
 $feries = $db->query("SELECT * FROM jours_feries ORDER BY date")->fetchAll();
+// Après un changement des jours fériés : recalcul des heures du planning (année passée, en cours et suivante)
+if (!empty($_SESSION['feries_recalc']) && canDo('parametres', 'edit')) {
+    unset($_SESSION['feries_recalc']);
+    $nRecalc = 0;
+    foreach ([(int)date('Y') - 1, (int)date('Y'), (int)date('Y') + 1] as $anR) $nRecalc += recalculerHeuresAnnee($anR);
+    $feriesMsg = $nRecalc ? "Heures du planning recalculées : $nRecalc ligne(s) mise(s) à jour avec les jours fériés (" . ((int)date('Y') - 1) . ' à ' . ((int)date('Y') + 1) . ').'
+                          : 'Heures du planning vérifiées (' . ((int)date('Y') - 1) . ' à ' . ((int)date('Y') + 1) . ') : rien à changer.';
+}
+$feriesAn = max(2000, min(2100, (int)($_GET['feries_an'] ?? date('Y'))));
+$feriesListe = joursFeriesAnnee($feriesAn);
 $carteChamps = $db->query("SELECT * FROM carte_champs ORDER BY face, ordre")->fetchAll();
 $pdfChamps   = $db->query("SELECT * FROM pdf_champs ORDER BY ordre")->fetchAll();
 try {
@@ -617,8 +643,70 @@ try {
 
 <!-- FERIES -->
 <div class="tab-pane fade" id="tab-feries">
+<?php if (!empty($feriesMsg)): ?><div class="alert alert-success"><i class="fa fa-rotate me-1"></i><?= h($feriesMsg) ?></div><?php endif; ?>
+<?php $joursFr = ['','Lun','Mar','Mer','Jeu','Ven','Sam','Dim']; $off = feriesDesactives(); ?>
+<div class="row g-3 mb-3">
+  <div class="col-lg-7">
+    <div class="ov-card h-100">
+      <div class="ov-card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h2 class="ov-card-title mb-0"><i class="fa fa-calendar-check me-2" style="color:var(--ov-gold)"></i>Jours fériés <?= $feriesAn ?></h2>
+        <div class="btn-group btn-group-sm">
+          <a class="btn btn-outline-secondary" href="?tab=feries&amp;feries_an=<?= $feriesAn - 1 ?>">‹ <?= $feriesAn - 1 ?></a>
+          <a class="btn btn-outline-secondary" href="?tab=feries">Cette année</a>
+          <a class="btn btn-outline-secondary" href="?tab=feries&amp;feries_an=<?= $feriesAn + 1 ?>"><?= $feriesAn + 1 ?> ›</a>
+        </div>
+      </div>
+      <div class="ov-card-body p-0">
+        <table class="ov-table">
+          <thead><tr><th>Date</th><th>Jour</th><th>Nom</th><th>Origine</th><th></th></tr></thead>
+          <tbody>
+          <?php foreach ($feriesListe as $d => $f): $n = (int)date('N', strtotime($d)); ?>
+            <tr>
+              <td><?= formatDate($d) ?></td>
+              <td><?= $n === 7 ? '<span style="color:#dc2626;font-weight:600"><i class="fa fa-sun me-1"></i>Dim</span>' : h($joursFr[$n]) ?></td>
+              <td><?= h($f['nom']) ?></td>
+              <td><?= $f['source'] === 'auto' ? '<span class="badge bg-success-subtle text-success-emphasis"><i class="fa fa-wand-magic-sparkles me-1"></i>Automatique</span>' : '<span class="badge bg-warning-subtle text-warning-emphasis">Ajouté</span>' ?></td>
+              <td><?php if ($f['source'] === 'manuel' && canDo('parametres','edit')): ?>
+                <form method="POST" style="display:inline"><input type="hidden" name="action" value="del_ferie"><input type="hidden" name="ferie_id" value="<?= (int)$f['id'] ?>">
+                  <button class="btn-sm-icon delete" data-confirm="Supprimer ce jour férié ?"><i class="fa fa-trash"></i></button></form>
+              <?php endif; ?></td>
+            </tr>
+          <?php endforeach; ?>
+          </tbody>
+        </table>
+        <div class="p-3 small text-muted"><i class="fa fa-circle-info me-1"></i>Les jours fériés légaux sont calculés automatiquement pour chaque année, y compris les jours mobiles (Pâques <?= formatDate(datePaques($feriesAn)) ?> : lundi de Pâques, Ascension, lundi de Pentecôte). Rien à saisir d'une année sur l'autre.</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <form method="POST" class="ov-card h-100">
+      <input type="hidden" name="action" value="feries_reglages">
+      <div class="ov-card-header"><h2 class="ov-card-title"><i class="fa fa-sliders me-2" style="color:var(--ov-gold)"></i>Jours fériés comptés</h2></div>
+      <div class="ov-card-body">
+        <div class="small text-muted mb-2">Décochez un jour que vos agents travaillent normalement (ex. lundi de Pentecôte, journée de solidarité).</div>
+        <?php foreach (joursFeriesLegaux($feriesAn, false) as $cle => [$dl, $nl]): ?>
+          <label class="form-check d-flex justify-content-between">
+            <span><input class="form-check-input me-2" type="checkbox" name="feries_comptes[]" value="<?= h($cle) ?>" <?= in_array($cle, $off, true) ? '' : 'checked' ?> <?= canDo('parametres','edit') ? '' : 'disabled' ?>><?= h($nl) ?></span>
+            <span class="text-muted small"><?= date('d/m', strtotime($dl)) ?></span>
+          </label>
+        <?php endforeach; ?>
+        <hr>
+        <label class="form-check"><input class="form-check-input" type="checkbox" name="feries_alsace" value="1" <?= getParam('feries_alsace', '0') === '1' ? 'checked' : '' ?> <?= canDo('parametres','edit') ? '' : 'disabled' ?>>
+          <span class="form-check-label">Alsace-Moselle <span class="text-muted small">(Vendredi saint et 26 décembre en plus)</span></span></label>
+        <?php if (canDo('parametres','edit')): ?>
+        <button class="btn btn-ov-primary w-100 mt-3"><i class="fa fa-check me-1"></i>Enregistrer</button>
+        <div class="small text-muted mt-2">Les heures du planning (nuit, dimanche, férié) sont recalculées automatiquement après chaque changement.</div>
+        <?php endif; ?>
+      </div>
+    </form>
+  </div>
+</div>
+<?php if (canDo('parametres','edit')): ?>
+<form method="POST" class="mb-3 text-end"><input type="hidden" name="action" value="feries_recalc">
+  <button class="btn btn-sm btn-outline-secondary"><i class="fa fa-rotate me-1"></i>Recalculer les heures du planning (<?= (int)date('Y') - 1 ?> à <?= (int)date('Y') + 1 ?>)</button></form>
+<?php endif; ?>
 <div class="ov-card mb-3">
-  <div class="ov-card-header"><h2 class="ov-card-title"><i class="fa fa-calendar-xmark me-2" style="color:var(--ov-gold)"></i>Ajouter un jour férié</h2></div>
+  <div class="ov-card-header"><h2 class="ov-card-title"><i class="fa fa-calendar-plus me-2" style="color:var(--ov-gold)"></i>Ajouter un jour férié propre à votre société</h2></div>
   <div class="ov-card-body">
     <form method="POST" class="row g-3 align-items-end">
     <input type="hidden" name="action" value="add_ferie">
@@ -632,41 +720,6 @@ try {
     </div>
     <div class="col-md-2"><button type="submit" class="btn btn-ov-primary w-100"><i class="fa fa-plus me-1"></i>Ajouter</button></div>
     </form>
-  </div>
-</div>
-<div class="ov-card">
-  <div class="ov-card-header"><h2 class="ov-card-title"><i class="fa fa-list me-2" style="color:var(--ov-gold)"></i>Liste des jours fériés</h2></div>
-  <div class="ov-card-body p-0">
-    <?php $joursFr = ['','Lun','Mar','Mer','Jeu','Ven','Sam','Dim']; ?>
-    <table class="ov-table">
-      <thead><tr><th>Date</th><th>Jour</th><th>Nom</th><th>Année</th><th>Récurrent</th><th>Action</th></tr></thead>
-      <tbody>
-      <?php foreach ($feries as $f):
-          $n = (int)date('N', strtotime($f['date']));
-          $jourLabel = $joursFr[$n] ?? '';
-          $isDim = ($n === 7);
-      ?>
-      <tr>
-        <td><?= formatDate($f['date']) ?></td>
-        <td><?php if ($isDim): ?>
-            <span style="color:#dc2626;font-weight:600"><i class="fa fa-sun me-1"></i><?= h($jourLabel) ?></span>
-        <?php else: ?>
-            <?= h($jourLabel) ?>
-        <?php endif; ?></td>
-        <td><?= h($f['nom']) ?></td>
-        <td><?= $f['annee'] ?: '—' ?></td>
-        <td><?= $f['recurrent'] ? '<span style="color:#16a34a"><i class="fa fa-check"></i></span>' : '<span style="color:#d1d5db"><i class="fa fa-minus"></i></span>' ?></td>
-        <td>
-          <form method="POST" style="display:inline">
-            <input type="hidden" name="action" value="del_ferie">
-            <input type="hidden" name="ferie_id" value="<?= $f['id'] ?>">
-            <button class="btn-sm-icon delete" data-confirm="Supprimer ce jour férié ?"><i class="fa fa-trash"></i></button>
-          </form>
-        </td>
-      </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table>
   </div>
 </div>
 </div>
