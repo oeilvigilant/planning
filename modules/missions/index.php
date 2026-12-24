@@ -56,6 +56,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <th>Nom</th>
                     <th>Client</th>
                     <th>Lieu</th>
+                    <th>Dates</th>
                     <th class="text-center">Agents affectés</th>
                     <th>Statut</th>
                     <th style="width:150px">Actions</th>
@@ -72,6 +73,8 @@ require_once __DIR__ . '/../../includes/header.php';
                 </td>
                 <td><?= h($m['client_nom'] ?: '—') ?></td>
                 <td><?= h($m['lieu'] ?: '—') ?></td>
+                <?php $periode = ['debut' => $m['date_debut'] ?? null, 'fin' => $m['date_fin'] ?? null]; ?>
+                <td style="white-space:nowrap"><?= periodeDefinie($periode) ? h(periodeMissionTexte($periode)) : '—' ?></td>
                 <td class="text-center">
                     <a href="agents.php?id=<?= $m['id'] ?>" class="badge-ov" style="background:rgba(99,102,241,0.1);color:#4f46e5;padding:2px 8px;border-radius:20px;font-size:0.72rem;text-decoration:none">
                         <i class="fa fa-users"></i> <?= $m['nb_agents'] ?>
@@ -84,7 +87,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 </td>
                 <td>
                     <div class="d-flex gap-1">
-                        <a href="../planning/index.php?mission=<?= $m['id'] ?>" class="btn-sm-icon view" title="Planning de la mission"><i class="fa fa-calendar-days"></i></a>
+                        <a href="../planning/<?= periodeDefinie($periode) ? 'mission' : 'index' ?>.php?mission=<?= $m['id'] ?>" class="btn-sm-icon view" title="Planning de la mission"><i class="fa fa-calendar-days"></i></a>
                         <a href="agents.php?id=<?= $m['id'] ?>" class="btn-sm-icon" style="background:rgba(99,102,241,0.1);color:#4f46e5" title="Affecter des agents"><i class="fa fa-users"></i></a>
                         <?php if (canDo('missions','edit')): ?>
                         <a href="add.php?id=<?= $m['id'] ?>" class="btn-sm-icon edit" title="Modifier"><i class="fa fa-pen"></i></a>

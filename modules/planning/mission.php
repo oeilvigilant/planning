@@ -68,13 +68,19 @@ function dayStatM(array $allAgents, array $planningData, string $date): array {
     return ['hj'=>$hj,'hn'=>$hn,'fj'=>$fj,'fn'=>$fn,'j'=>$hj+$fj,'n'=>$hn+$fn,'t'=>$tot,'h'=>$h];
 }
 
+// ── Dates de la mission ───────────────────────────────────────────────────────
+$periode = missionPeriode($db, $missionId);
+if (periodeDefinie($periode) && (empty($_GET['date_debut']) || empty($_GET['date_fin']) || !empty($_GET['auto']))) {
+    [$_GET['date_debut'], $_GET['date_fin']] = fenetrePeriode($periode);
+}
+
 // ── Paramètres URL ────────────────────────────────────────────────────────────
 $dateDebut = $_GET['date_debut'] ?? date('Y-m-d');
 $dateFin   = $_GET['date_fin']   ?? date('Y-m-d', strtotime('+6 days'));
 $dateDebut = date('Y-m-d', strtotime($dateDebut));
 $dateFin   = date('Y-m-d', strtotime($dateFin));
 if ($dateDebut > $dateFin) [$dateDebut, $dateFin] = [$dateFin, $dateDebut];
-$nbJours = (int)((strtotime($dateFin) - strtotime($dateDebut)) / 86400) + 1;
+$nbJours = (int)round((strtotime($dateFin) - strtotime($dateDebut)) / 86400) + 1; // round : jour de 23 h au passage à l'heure d'été
 if ($nbJours > 62) {
     $dateFin = date('Y-m-d', strtotime($dateDebut . ' +61 days'));
     $nbJours = 62;
@@ -143,6 +149,10 @@ foreach ($stmtP->fetchAll() as $l) {
     $planningData[$l['agent_id']][$l['date_travail']] = $l;
 }
 
+// ── Limiter aux jours de la mission ───────────────────────────────────────────
+$joursAffiches = joursAffichesPeriode($periode, array_map(fn($dt) => $dt->format('Y-m-d'), $dates), $allAgents, $planningData);
+$dates         = array_values(array_filter($dates, fn($dt) => in_array($dt->format('Y-m-d'), $joursAffiches)));
+
 // ── Stats de couverture ───────────────────────────────────────────────────────
 $dayStats = [];
 foreach ($dates as $dt) {
@@ -154,6 +164,13 @@ $prevDebut = date('Y-m-d', strtotime($dateDebut . " -$nbJours days"));
 $prevFin   = date('Y-m-d', strtotime($dateFin   . " -$nbJours days"));
 $nextDebut = date('Y-m-d', strtotime($dateDebut . " +$nbJours days"));
 $nextFin   = date('Y-m-d', strtotime($dateFin   . " +$nbJours days"));
+
+// Affectation en masse et export portent sur les jours affichés
+if ($joursAffiches) {
+    $dateDebut = $joursAffiches[0];
+    $dateFin   = end($joursAffiches);
+    $nbJours   = count($joursAffiches);
+}
 
 // ── Affichage adaptatif ───────────────────────────────────────────────────────
 $colWidth     = $nbJours <= 10 ? '115px' : ($nbJours <= 21 ? '78px' : '52px');
@@ -190,7 +207,7 @@ require_once __DIR__ . '/../../includes/header.php';
     <button class="btn btn-dark" disabled><i class="fa fa-map-marker-alt me-1"></i>Mission</button>
   </div>
 
-  <select id="missionSelect" class="form-select form-select-sm" style="width:auto" onchange="location.href='?date_debut=<?= $dateDebut ?>&date_fin=<?= $dateFin ?>&mission='+this.value">
+  <select id="missionSelect" class="form-select form-select-sm" style="width:auto" onchange="location.href='?auto=1&date_debut=<?= $dateDebut ?>&date_fin=<?= $dateFin ?>&mission='+this.value">
     <?php foreach ($missions as $m): ?>
     <option value="<?= $m['id'] ?>" <?= $m['id']==$missionId?'selected':'' ?>><?= h($m['nom']) ?></option>
     <?php endforeach; ?>
@@ -246,8 +263,10 @@ require_once __DIR__ . '/../../includes/header.php';
   <span class="ms-auto" style="color:#9ca3af">■ <span style="color:#4ade80">Couv. complète</span> ■ <span style="color:#fbbf24">Partielle</span> ■ <span style="color:#f87171">Non couverte</span></span>
 </div>
 
+<?= bandeauPeriodeMission($missionId, $periode, 'mission', $joursAffiches) ?>
+
 <!-- ═══ GRILLE ════════════════════════════════════════════════════════════════ -->
-<?php if (empty($agents)): ?>
+<?php if (!$dates): /* bandeau ci-dessus */ elseif (empty($agents)): ?>
 <div class="ov-card"><div class="ov-card-body text-center text-muted py-5">
   <i class="fa fa-users fa-2x mb-2 d-block" style="opacity:0.3"></i>Aucun agent actif.
 </div></div>
@@ -742,8 +761,8 @@ window.saveBulk = function() {
     fetch('index.php',{method:'POST',body:body}).then(function(r){return r.json();}).then(function(d){
         if(d.ok){
             var count=isVide?d.deleted:d.saved;
-            document.getElementById('bulkStatus').innerHTML='<div class="alert alert-success py-2 px-3 mt-2" style="font-size:0.82rem"><i class="fa fa-check-circle me-1"></i><strong>'+count+' créneau(x)</strong> '+(isVide?'effacé(s)':'affecté(s)')+'.</div>';
-            setTimeout(function(){ bulkModal.hide(); location.reload(); }, 900);
+            document.getElementById('bulkStatus').innerHTML='<div class="alert alert-success py-2 px-3 mt-2" style="font-size:0.82rem"><i class="fa fa-check-circle me-1"></i><strong>'+count+' créneau(x)</strong> '+(isVide?'effacé(s)':'affecté(s)')+'.'+(d.hors_periode?'<br>'+d.hors_periode+' jour(s) ignoré(s) : hors des dates de la mission.':'')+'</div>';
+            setTimeout(function(){ bulkModal.hide(); location.reload(); }, d.hors_periode ? 3000 : 900);
         } else { alert('Erreur : '+(d.error||'?')); document.getElementById('btnSaveBulk').disabled=false; document.getElementById('btnSaveBulk').innerHTML=isVide?'<i class="fa fa-eraser me-1"></i>Effacer':'<i class="fa fa-bolt me-1"></i>Affecter'; }
     }).catch(function(){ alert('Erreur réseau.'); document.getElementById('btnSaveBulk').disabled=false; });
 };

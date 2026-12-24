@@ -446,6 +446,14 @@ function ensureMissionsSchema(): void {
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         }
 
+        // Période de la mission (facultative) : le planning n'affiche que ces jours-là.
+        // Distincte de pt_date_debut/pt_date_fin, qui décident qui peut pointer.
+        $hasPeriode = $db->query("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'missions' AND COLUMN_NAME = 'date_debut'")->fetchColumn();
+        if (!$hasPeriode) {
+            $db->exec("ALTER TABLE missions ADD COLUMN date_debut DATE DEFAULT NULL, ADD COLUMN date_fin DATE DEFAULT NULL");
+        }
+
         $existsMA = $db->query("SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES
             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mission_agents'")->fetchColumn();
         if (!$existsMA) {
@@ -495,6 +503,125 @@ function ensureMissionsSchema(): void {
                 WHERE r.slug = 'manager' AND rp.module = 'planning'");
         }
     } catch (Exception $e) {}
+}
+
+/** Période d'une mission : ['debut' => 'Y-m-d'|null, 'fin' => 'Y-m-d'|null]. */
+function missionPeriode(PDO $db, int $missionId): array {
+    $st = $db->prepare("SELECT * FROM missions WHERE id = ?");
+    $st->execute([$missionId]);
+    $m = $st->fetch() ?: [];
+    return ['debut' => ($m['date_debut'] ?? null) ?: null, 'fin' => ($m['date_fin'] ?? null) ?: null];
+}
+
+/**
+ * Lit et valide une période saisie : [debut, fin, erreur].
+ * Une date vide est acceptée (pas de limite de ce côté).
+ */
+function lirePeriodeMission(array $src): array {
+    $dates = [];
+    foreach (['date_debut', 'date_fin'] as $champ) {
+        $v = trim((string)($src[$champ] ?? ''));
+        if ($v === '') { $dates[] = null; continue; }
+        $d = DateTime::createFromFormat('!Y-m-d', $v);
+        if (!$d || $d->format('Y-m-d') !== $v) return [null, null, 'Date de mission invalide.'];
+        $dates[] = $v;
+    }
+    if ($dates[0] && $dates[1] && $dates[0] > $dates[1]) {
+        return [$dates[0], $dates[1], 'La date de fin de la mission doit être après la date de début.'];
+    }
+    return [$dates[0], $dates[1], null];
+}
+
+function periodeDefinie(array $p): bool {
+    return $p['debut'] || $p['fin'];
+}
+
+function dansPeriode(array $p, string $date): bool {
+    return !($p['debut'] && $date < $p['debut']) && !($p['fin'] && $date > $p['fin']);
+}
+
+/** Aujourd'hui, ramené dans la période : jour sur lequel ouvrir le planning. */
+function dateReferencePeriode(array $p): string {
+    $j = date('Y-m-d');
+    if ($p['debut'] && $j < $p['debut']) return $p['debut'];
+    if ($p['fin'] && $j > $p['fin'])     return $p['fin'];
+    return $j;
+}
+
+/**
+ * Plage à afficher par défaut : toute la mission si elle tient dans la grille,
+ * sinon le mois de référence limité à la période.
+ */
+function fenetrePeriode(array $p, int $maxJours = 62): array {
+    if ($p['debut'] && $p['fin']
+        && (new DateTime($p['debut']))->diff(new DateTime($p['fin']))->days < $maxJours) {
+        return [$p['debut'], $p['fin']];
+    }
+    $ref   = strtotime(dateReferencePeriode($p));
+    $debut = date('Y-m-01', $ref);
+    $fin   = date('Y-m-t', $ref);
+    if ($p['debut'] && $debut < $p['debut']) $debut = $p['debut'];
+    if ($p['fin'] && $fin > $p['fin'])       $fin   = $p['fin'];
+    return [$debut, $fin];
+}
+
+/**
+ * Jours à afficher : ceux de la période, plus ceux hors période où un agent
+ * affiché a déjà un créneau (ces heures comptent dans les salaires : on ne les cache pas).
+ */
+function joursAffichesPeriode(array $p, array $dates, array $agents, array $planningData): array {
+    return array_values(array_filter($dates, function ($date) use ($p, $agents, $planningData) {
+        if (dansPeriode($p, $date)) return true;
+        foreach ($agents as $ag) {
+            if (isset($planningData[$ag['id']][$date])) return true;
+        }
+        return false;
+    }));
+}
+
+function periodeMissionTexte(array $p): string {
+    $d = $p['debut'] ? date('d/m/Y', strtotime($p['debut'])) : '';
+    $f = $p['fin']   ? date('d/m/Y', strtotime($p['fin']))   : '';
+    if ($d && $f) return "du $d au $f";
+    if ($d) return "à partir du $d";
+    if ($f) return "jusqu'au $f";
+    return 'sans dates';
+}
+
+/**
+ * Bandeau du planning : période de la mission, modifiable sur place.
+ * $vue : mois | semaine | mission | hebdo (vue où revenir après enregistrement).
+ */
+function bandeauPeriodeMission(int $missionId, array $p, string $vue, array $joursAffiches): string {
+    $peutModifier = canDo('missions', 'edit');
+    if (!periodeDefinie($p) && !$peutModifier) return '';
+    $retour = ['mois' => 'index.php?vue=mois', 'semaine' => 'index.php?vue=semaine',
+               'mission' => 'mission.php?', 'hebdo' => 'semaine.php?'][$vue] . '&mission=' . $missionId;
+    $hors = array_filter($joursAffiches, function ($d) use ($p) { return !dansPeriode($p, $d); });
+
+    $o = '<div class="d-flex align-items-center gap-2 mb-2 flex-wrap" style="font-size:0.82rem">'
+       . '<span style="color:var(--ov-navy)"><i class="fa fa-calendar-check me-1" style="color:var(--ov-gold)"></i>Dates de la mission : <strong>'
+       . h(periodeMissionTexte($p)) . '</strong></span>';
+    if ($peutModifier) {
+        $o .= '<button type="button" class="btn btn-ov-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#periodeMissionForm">'
+            . '<i class="fa fa-pen me-1"></i>' . (periodeDefinie($p) ? 'Modifier' : 'Définir') . '</button>'
+            . '<div class="collapse" id="periodeMissionForm"><form method="POST" action="' . APP_URL . '/modules/missions/periode.php" class="d-flex align-items-center gap-1 flex-wrap">'
+            . '<input type="hidden" name="id" value="' . $missionId . '"><input type="hidden" name="vue" value="' . h($vue) . '">'
+            . '<input type="date" name="date_debut" aria-label="Début de la mission" class="form-control form-control-sm" style="width:140px" value="' . h((string)$p['debut']) . '">'
+            . '<span class="text-muted">→</span>'
+            . '<input type="date" name="date_fin" aria-label="Fin de la mission" class="form-control form-control-sm" style="width:140px" value="' . h((string)$p['fin']) . '">'
+            . '<button type="submit" class="btn btn-ov-primary btn-sm">Enregistrer</button></form></div>';
+    }
+    $o .= '</div>';
+    if (!$joursAffiches) {
+        $o .= '<div class="alert alert-info py-2 mb-2" style="font-size:0.85rem"><i class="fa fa-circle-info me-2"></i>'
+            . 'La mission n\'a aucun jour sur cette période. <a href="' . h($retour) . '">Aller aux dates de la mission</a></div>';
+    } elseif ($hors) {
+        $o .= '<div class="alert alert-warning py-2 mb-2" style="font-size:0.85rem"><i class="fa fa-triangle-exclamation me-2"></i>'
+            . 'Des créneaux existent hors des dates de la mission (' . h(implode(', ', array_map(function ($d) { return date('d/m', strtotime($d)); }, $hors)))
+            . '). Ces jours restent affichés : effacez les créneaux ou modifiez les dates.</div>';
+    }
+    return $o;
 }
 
 function ensureAvenantSchema(): void {

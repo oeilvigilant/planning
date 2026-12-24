@@ -24,6 +24,19 @@ $today     = new DateTime();
 $semaine   = (int)($_GET['semaine'] ?? $today->format('W'));
 $annee     = (int)($_GET['annee']   ?? $today->format('Y'));
 
+// Dates de la mission : ouvrir dessus si aucune semaine n'est demandée ou si on change de mission
+$periode = missionPeriode($db, $missionId);
+if (periodeDefinie($periode) && (!isset($_GET['semaine']) || !empty($_GET['auto']))) {
+    $lun = new DateTime(); $lun->setISODate($annee, $semaine, 1);
+    $dim = clone $lun; $dim->modify('+6 days');
+    if (!isset($_GET['semaine']) || ($periode['debut'] && $dim->format('Y-m-d') < $periode['debut'])
+        || ($periode['fin'] && $lun->format('Y-m-d') > $periode['fin'])) {
+        $ref     = strtotime(dateReferencePeriode($periode));
+        $semaine = (int)date('W', $ref);
+        $annee   = (int)date('o', $ref);
+    }
+}
+
 // Calculer le lundi de la semaine
 $lundi = new DateTime();
 $lundi->setISODate($annee, $semaine, 1);
@@ -86,6 +99,10 @@ for ($i = 0; $i < 7; $i++) {
     ];
 }
 
+// Limiter aux jours de la mission
+$joursAffiches = joursAffichesPeriode($periode, array_column($jours, 'date'), $agents, $planningData);
+$jours = array_values(array_filter($jours, fn($j) => in_array($j['date'], $joursAffiches)));
+
 // Semaine précédente / suivante
 $prevLundi = clone $lundi; $prevLundi->modify('-7 days');
 $nextLundi = clone $lundi; $nextLundi->modify('+7 days');
@@ -105,7 +122,7 @@ function totalSemaineAgent(array $planningData, int $agentId, array $jours): arr
 ?>
 
 <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
-    <select id="missionSelect" class="form-select form-select-sm" style="width:auto" onchange="location.href='?semaine=<?= $semaine ?>&annee=<?= $annee ?>&mission='+this.value">
+    <select id="missionSelect" class="form-select form-select-sm" style="width:auto" onchange="location.href='?auto=1&semaine=<?= $semaine ?>&annee=<?= $annee ?>&mission='+this.value">
         <?php foreach ($missions as $m): ?>
         <option value="<?= $m['id'] ?>" <?= $m['id']==$missionId?'selected':'' ?>><?= h($m['nom']) ?></option>
         <?php endforeach; ?>
@@ -124,6 +141,8 @@ function totalSemaineAgent(array $planningData, int $agentId, array $jours): arr
     <a href="index.php?mois=<?= $mois ?>&annee=<?= $annee ?>&mission=<?= $missionId ?>" class="btn btn-ov-secondary btn-sm"><i class="fa fa-calendar me-1"></i>Vue mensuelle</a>
 </div>
 
+<?= bandeauPeriodeMission($missionId, $periode, 'hebdo', $joursAffiches) ?>
+
 <!-- Vue hebdomadaire en cartes -->
 <div class="row g-2 mb-3">
     <?php foreach ($jours as $j): ?>
@@ -131,6 +150,7 @@ function totalSemaineAgent(array $planningData, int $agentId, array $jours): arr
     $bgCard  = $j['ferie'] ? '#fffbeb' : ($j['dimanche'] ? '#fef2f2' : ($j['samedi'] ? '#f0f4ff' : 'white'));
     $bdCard  = $j['ferie'] ? '#fde68a' : ($j['dimanche'] ? '#fca5a5' : ($j['samedi'] ? '#c7d2fe' : '#e5e7eb'));
     $colJour = $j['ferie'] ? '#92400e' : ($j['dimanche'] ? '#dc2626' : ($j['samedi'] ? '#4f46e5' : 'var(--ov-navy)'));
+    $cntF = $cntM = 0;
     $agentsJour = array_filter($planningData, fn($ad) => isset($ad[$j['date']]));
     ?>
     <div class="col">
@@ -149,7 +169,6 @@ function totalSemaineAgent(array $planningData, int $agentId, array $jours): arr
             <div style="font-size:0.72rem;color:#d1d5db;text-align:center;padding-top:10px">—</div>
             <?php else: ?>
             <?php
-            $cntF = $cntM = 0;
             $prevSexeCard = null;
             foreach ($agents as $ag):
                 $l = $planningData[$ag['id']][$j['date']] ?? null;

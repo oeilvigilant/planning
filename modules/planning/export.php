@@ -134,7 +134,7 @@ if ($type === 'week') {
     $dateDebut = date('Y-m-d', strtotime($_GET['date_debut'] ?? date('Y-m-d')));
     $dateFin   = date('Y-m-d', strtotime($_GET['date_fin']   ?? date('Y-m-d', strtotime('+6 days'))));
     if ($dateDebut > $dateFin) [$dateDebut, $dateFin] = [$dateFin, $dateDebut];
-    $nbJ = (int)((strtotime($dateFin) - strtotime($dateDebut)) / 86400) + 1;
+    $nbJ = (int)round((strtotime($dateFin) - strtotime($dateDebut)) / 86400) + 1;
     if ($nbJ > 62) $dateFin = date('Y-m-d', strtotime($dateDebut . ' +61 days'));
 
     $stmtM = $db->prepare("
@@ -241,7 +241,7 @@ if ($format === 'excel') {
             $headers[] = $nomsJs[(int)$dt->format('N')] . ' ' . $dt->format('d/m');
         }
     } else {
-        for ($d = 1; $d <= $nbJours; $d++) {
+        for ($d = $jourDebut; $d <= $jourFin; $d++) {
             $date = sprintf('%04d-%02d-%02d', $annee, $mois, $d);
             $headers[] = $nomsJs[date('N', strtotime($date))] . ' ' . $d;
         }
@@ -272,7 +272,7 @@ if ($format === 'excel') {
                 }
             }
         } else {
-            for ($d = 1; $d <= $nbJours; $d++) {
+            for ($d = $jourDebut; $d <= $jourFin; $d++) {
                 $date  = sprintf('%04d-%02d-%02d', $annee, $mois, $d);
                 $ligne = $planningData[$ag['id']][$date] ?? null;
                 if ($ligne) {

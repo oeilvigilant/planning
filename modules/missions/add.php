@@ -18,7 +18,7 @@ if ($isEdit) {
     if (!$mission) { flash('danger', 'Mission introuvable.'); header('Location: index.php'); exit; }
 } else {
     requirePerm('missions', 'create');
-    $mission = ['id'=>0,'nom'=>'','client_id'=>null,'lieu'=>'','description'=>'','actif'=>1];
+    $mission = ['id'=>0,'nom'=>'','client_id'=>null,'lieu'=>'','description'=>'','actif'=>1,'date_debut'=>null,'date_fin'=>null];
 }
 
 $clients = $db->query("SELECT id, nom FROM clients ORDER BY nom")->fetchAll();
@@ -31,16 +31,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $description = trim($_POST['description'] ?? '');
     $actif      = $isEdit ? (isset($_POST['actif']) ? 1 : 0) : 1;
 
+    [$dateDebut, $dateFin, $errPeriode] = lirePeriodeMission($_POST);
+    if ($errPeriode) $errors[] = $errPeriode;
     if (empty($nom)) $errors[] = 'Le nom de la mission est obligatoire.';
 
     if (empty($errors)) {
         if ($isEdit) {
-            $db->prepare("UPDATE missions SET nom=?, client_id=?, lieu=?, description=?, actif=? WHERE id=?")
-               ->execute([$nom, $clientId, $lieu, $description, $actif, $id]);
+            $db->prepare("UPDATE missions SET nom=?, client_id=?, lieu=?, description=?, actif=?, date_debut=?, date_fin=? WHERE id=?")
+               ->execute([$nom, $clientId, $lieu, $description, $actif, $dateDebut, $dateFin, $id]);
             flash('success', 'Mission <strong>' . h($nom) . '</strong> mise à jour.');
         } else {
-            $db->prepare("INSERT INTO missions (nom, client_id, lieu, description, actif, created_by) VALUES (?,?,?,?,1,?)")
-               ->execute([$nom, $clientId, $lieu, $description, getCurrentUser()['id']]);
+            $db->prepare("INSERT INTO missions (nom, client_id, lieu, description, date_debut, date_fin, actif, created_by) VALUES (?,?,?,?,?,?,1,?)")
+               ->execute([$nom, $clientId, $lieu, $description, $dateDebut, $dateFin, getCurrentUser()['id']]);
             $newId = (int)$db->lastInsertId();
             flash('success', 'Mission <strong>' . h($nom) . '</strong> créée. Affectez maintenant des agents.');
             header('Location: agents.php?id=' . $newId); exit;
@@ -49,7 +51,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     $mission = array_merge($mission, compact('nom','clientId','lieu','description','actif'));
-    $mission['client_id'] = $clientId;
+    $mission['client_id']  = $clientId;
+    $mission['date_debut'] = $_POST['date_debut'] ?? '';
+    $mission['date_fin']   = $_POST['date_fin'] ?? '';
 }
 
 $pageTitle     = $isEdit ? 'Modifier — ' . h($mission['nom']) : 'Nouvelle mission';
@@ -95,6 +99,17 @@ require_once __DIR__ . '/../../includes/header.php';
                     <input type="text" name="lieu" class="form-control"
                         value="<?= h($mission['lieu']) ?>"
                         placeholder="Adresse ou site">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="date_debut">Date de début</label>
+                    <input type="date" name="date_debut" id="date_debut" class="form-control" value="<?= h((string)$mission['date_debut']) ?>">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="date_fin">Date de fin</label>
+                    <input type="date" name="date_fin" id="date_fin" class="form-control" value="<?= h((string)$mission['date_fin']) ?>">
+                </div>
+                <div class="col-12 mt-1">
+                    <div class="form-text" style="font-size:0.75rem"><i class="fa fa-circle-info me-1"></i>Le planning n'affiche que les jours de la mission. Laissez vide pour une mission sans limite.</div>
                 </div>
                 <div class="col-12">
                     <label class="form-label">Description</label>

@@ -19,6 +19,9 @@ if (!$missionId || !in_array($missionId, array_column($missions, 'id'))) {
 
 $vue = $_GET['vue'] ?? 'mois';
 
+// Dates de la mission : seuls ces jours sont affichés et planifiables
+$periode = missionPeriode($db, $missionId);
+
 // ── Postes prédéfinis sécurité ────────────────────────────────────────────────
 $shifts = [
     'J'  => ['label' => 'Journée',  'debut' => '07:00', 'fin' => '19:00', 'color' => '#16a34a', 'bg' => 'rgba(22,163,74,0.14)'],
@@ -104,6 +107,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             logPlanningAudit($db, $versionId, $agentId, $date, 'modification',
                 substr($exist['heure_debut'],0,5), substr($exist['heure_fin'],0,5), $hDebut, $hFin);
         } else {
+            $stM = $db->prepare("SELECT mission_id FROM planning_versions WHERE id=?");
+            $stM->execute([$versionId]);
+            $periodeV = missionPeriode($db, (int)$stM->fetchColumn());
+            if (!dansPeriode($periodeV, $date)) {
+                echo json_encode(['ok' => false, 'error' => 'Ce jour est hors des dates de la mission (' . periodeMissionTexte($periodeV) . ').']);
+                exit;
+            }
             $db->prepare("INSERT INTO planning_lignes
                 (version_id,agent_id,date_travail,heure_debut,heure_fin,depasse_minuit,note,
                  min_normal,min_nuit,min_dimanche,min_nuit_dimanche,min_ferie_normal,min_ferie_nuit,calcul_ok)
@@ -221,6 +231,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         $userId = getCurrentUser()['id'];
         $saved  = 0;
+        $horsPeriode = 0;
 
         try {
             $d   = new DateTime($dateDebut);
@@ -232,7 +243,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         while ($d->format('Y-m-d') <= $end->format('Y-m-d')) {
             $dow = (int)$d->format('N');
-            if (in_array($dow, $joursOk)) {
+            if (in_array($dow, $joursOk) && !dansPeriode($periode, $d->format('Y-m-d'))) {
+                $horsPeriode++;
+            } elseif (in_array($dow, $joursOk)) {
                 $m = (int)$d->format('n');
                 $y = (int)$d->format('Y');
                 $k = $y.'-'.sprintf('%02d',$m);
@@ -276,7 +289,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $d->modify('+1 day');
         }
 
-        echo json_encode(['ok' => true, 'saved' => $saved]);
+        echo json_encode(['ok' => true, 'saved' => $saved, 'hors_periode' => $horsPeriode]);
         exit;
     }
 
@@ -405,6 +418,17 @@ try {
 if ($vue === 'semaine') {
     $semaine = (int)($_GET['semaine'] ?? date('W'));
     $annee   = (int)($_GET['annee']   ?? date('Y'));
+    if (periodeDefinie($periode) && (!isset($_GET['semaine']) || !empty($_GET['auto']))) {
+        // Pas de semaine demandée, ou changement de mission : rester dans ses dates
+        $lun = new DateTime(); $lun->setISODate($annee, $semaine, 1);
+        $dim = clone $lun; $dim->modify('+6 days');
+        if (!isset($_GET['semaine']) || ($periode['debut'] && $dim->format('Y-m-d') < $periode['debut'])
+            || ($periode['fin'] && $lun->format('Y-m-d') > $periode['fin'])) {
+            $ref     = strtotime(dateReferencePeriode($periode));
+            $semaine = (int)date('W', $ref);
+            $annee   = (int)date('o', $ref);
+        }
+    }
     if ($semaine < 1) $semaine = 1;
     if ($semaine > 53) $semaine = 52;
 
@@ -455,6 +479,10 @@ if ($vue === 'semaine') {
         $planningData[$l['agent_id']][$l['date_travail']] = $l;
     }
 
+    // Limiter aux jours de la mission
+    $joursAffiches = joursAffichesPeriode($periode, array_map(fn($dt) => $dt->format('Y-m-d'), $dates), $allAgents, $planningData);
+    $dates = array_values(array_filter($dates, fn($dt) => in_array($dt->format('Y-m-d'), $joursAffiches)));
+
     // Pré-calculer couverture par jour
     $dayStats = [];
     foreach ($dates as $dt) {
@@ -481,10 +509,10 @@ if ($vue === 'semaine') {
       <div class="btn-group btn-group-sm me-1">
         <a href="?vue=mois&mois=<?= $mois ?>&annee=<?= $annee ?>&mission=<?= $missionId ?>" class="btn btn-ov-secondary"><i class="fa fa-calendar me-1"></i>Mensuel</a>
         <button class="btn btn-dark" disabled><i class="fa fa-calendar-week me-1"></i>Hebdo</button>
-        <a href="mission.php?date_debut=<?= $lundi->format('Y-m-d') ?>&date_fin=<?= $dimanche->format('Y-m-d') ?>&mission=<?= $missionId ?>" class="btn btn-ov-secondary"><i class="fa fa-map-marker-alt me-1"></i>Mission</a>
+        <a href="mission.php?auto=1&date_debut=<?= $lundi->format('Y-m-d') ?>&date_fin=<?= $dimanche->format('Y-m-d') ?>&mission=<?= $missionId ?>" class="btn btn-ov-secondary"><i class="fa fa-map-marker-alt me-1"></i>Mission</a>
       </div>
       <div class="ms-1 me-1">
-        <select id="missionSelect" class="form-select form-select-sm" style="width:auto" onchange="location.href='?vue=semaine&semaine=<?= $semaine ?>&annee=<?= $annee ?>&mission='+this.value">
+        <select id="missionSelect" class="form-select form-select-sm" style="width:auto" onchange="location.href='?vue=semaine&auto=1&semaine=<?= $semaine ?>&annee=<?= $annee ?>&mission='+this.value">
           <?php foreach ($missions as $m): ?>
           <option value="<?= $m['id'] ?>" <?= $m['id']==$missionId?'selected':'' ?>><?= h($m['nom']) ?></option>
           <?php endforeach; ?>
@@ -530,7 +558,9 @@ if ($vue === 'semaine') {
       <span class="ms-auto" style="color:#9ca3af">■ <span style="color:#4ade80">Couv. complète</span> ■ <span style="color:#fbbf24">Partielle</span> ■ <span style="color:#f87171">Non couverte</span></span>
     </div>
 
+    <?= bandeauPeriodeMission($missionId, $periode, 'semaine', $joursAffiches) ?>
     <!-- GRILLE hebdomadaire -->
+    <?php if ($dates): ?>
     <div class="ov-card">
       <div class="ov-card-body p-0">
         <div style="overflow-x:auto">
@@ -664,6 +694,7 @@ if ($vue === 'semaine') {
       </div>
     </div>
 
+    <?php endif; ?>
     <?php
     $jsVue       = 'semaine';
     $jsMois      = $mois;
@@ -676,6 +707,17 @@ if ($vue === 'semaine') {
     $mois  = (int)($_GET['mois']  ?? date('n'));
     $annee = (int)($_GET['annee'] ?? date('Y'));
     if ($mois < 1 || $mois > 12) $mois = (int)date('n');
+    if (periodeDefinie($periode) && (!isset($_GET['mois']) || !empty($_GET['auto']))) {
+        // Pas de mois demandé, ou changement de mission : rester dans ses dates
+        $moisDeb = sprintf('%04d-%02d-01', $annee, $mois);
+        $moisFin = date('Y-m-t', strtotime($moisDeb));
+        if (!isset($_GET['mois']) || ($periode['debut'] && $moisFin < $periode['debut'])
+            || ($periode['fin'] && $moisDeb > $periode['fin'])) {
+            $ref   = strtotime(dateReferencePeriode($periode));
+            $mois  = (int)date('n', $ref);
+            $annee = (int)date('Y', $ref);
+        }
+    }
 
     if ($canEdit) ensureSnapshotAutoDuJour($db, $missionId, $mois, $annee);
 
@@ -731,11 +773,15 @@ if ($vue === 'semaine') {
         $dayStats[$date] = dayStat($allAgents, $planningData, $date);
     }
 
+    // Limiter aux jours de la mission
+    $joursAffiches = joursAffichesPeriode($periode, array_keys($dayStats), $allAgents, $planningData);
+    $numJours      = array_map(fn($j) => (int)substr($j, 8, 2), $joursAffiches);
+
     $prevMois  = $mois == 1 ? 12 : $mois - 1;
     $prevAnnee = $mois == 1 ? $annee - 1 : $annee;
     $nextMois  = $mois == 12 ? 1 : $mois + 1;
     $nextAnnee = $mois == 12 ? $annee + 1 : $annee;
-    $semaineCourante = (int)date('W', mktime(0,0,0,$mois,1,$annee));
+    $semaineCourante = (int)date('W', mktime(0,0,0,$mois,$numJours[0] ?? 1,$annee));
 
     $pageTitle    = 'Planning mensuel';
     $currentModule = 'planning';
@@ -747,10 +793,10 @@ if ($vue === 'semaine') {
       <div class="btn-group btn-group-sm me-1">
         <button class="btn btn-dark" disabled><i class="fa fa-calendar me-1"></i>Mensuel</button>
         <a href="?vue=semaine&semaine=<?= $semaineCourante ?>&annee=<?= $annee ?>&mission=<?= $missionId ?>" class="btn btn-ov-secondary"><i class="fa fa-calendar-week me-1"></i>Hebdo</a>
-        <a href="mission.php?date_debut=<?= sprintf('%04d-%02d-01',$annee,$mois) ?>&date_fin=<?= sprintf('%04d-%02d-%02d',$annee,$mois,$nbJours) ?>&mission=<?= $missionId ?>" class="btn btn-ov-secondary"><i class="fa fa-map-marker-alt me-1"></i>Mission</a>
+        <a href="mission.php?auto=1&date_debut=<?= sprintf('%04d-%02d-01',$annee,$mois) ?>&date_fin=<?= sprintf('%04d-%02d-%02d',$annee,$mois,$nbJours) ?>&mission=<?= $missionId ?>" class="btn btn-ov-secondary"><i class="fa fa-map-marker-alt me-1"></i>Mission</a>
       </div>
       <div class="ms-1 me-1">
-        <select id="missionSelect" class="form-select form-select-sm" style="width:auto" onchange="location.href='?vue=mois&mois=<?= $mois ?>&annee=<?= $annee ?>&mission='+this.value">
+        <select id="missionSelect" class="form-select form-select-sm" style="width:auto" onchange="location.href='?vue=mois&auto=1&mois=<?= $mois ?>&annee=<?= $annee ?>&mission='+this.value">
           <?php foreach ($missions as $m): ?>
           <option value="<?= $m['id'] ?>" <?= $m['id']==$missionId?'selected':'' ?>><?= h($m['nom']) ?></option>
           <?php endforeach; ?>
@@ -799,7 +845,9 @@ if ($vue === 'semaine') {
       <span class="ms-auto" style="color:#9ca3af">■ <span style="color:#4ade80">J+N</span> ■ <span style="color:#fbbf24">J ou N</span> ■ <span style="color:#f87171">Aucun</span></span>
     </div>
 
+    <?= bandeauPeriodeMission($missionId, $periode, 'mois', $joursAffiches) ?>
     <!-- GRILLE mensuelle -->
+    <?php if ($joursAffiches): ?>
     <div class="ov-card">
       <div class="ov-card-body p-0">
         <div style="overflow-x:auto">
@@ -807,7 +855,7 @@ if ($vue === 'semaine') {
           <thead>
             <tr>
               <th style="min-width:130px;padding:8px 12px;background:#f8f9fa;font-size:0.78rem;font-weight:600;color:var(--ov-navy);border-bottom:2px solid #e5e7eb;position:sticky;left:0;z-index:2">Agent</th>
-              <?php for ($d = 1; $d <= $nbJours; $d++):
+              <?php foreach ($numJours as $d):
                 $date    = sprintf('%04d-%02d-%02d', $annee, $mois, $d);
                 $jourSem = (int)date('N', strtotime($date));
                 $isFer   = in_array($date, $feries);
@@ -824,7 +872,7 @@ if ($vue === 'semaine') {
                 <div style="font-size:0.9rem;font-weight:700;color:<?= $colHead ?>"><?= $d ?></div>
                 <div style="font-size:0.5rem;padding-bottom:3px;color:#92400e"><?= $isFer?'Fér':'' ?></div>
               </th>
-              <?php endfor; ?>
+              <?php endforeach; ?>
               <th style="min-width:60px;padding:8px 4px;background:#f8f9fa;font-size:0.72rem;font-weight:600;color:var(--ov-navy);border-bottom:2px solid #e5e7eb;border-left:2px solid #e5e7eb;text-align:center">Total</th>
             </tr>
           </thead>
@@ -847,7 +895,7 @@ if ($vue === 'semaine') {
               <div class="planning-agent-name" style="font-weight:600;font-size:0.82rem"><?= h($agent['prenom'].' '.$agent['nom']) ?></div>
               <div style="font-size:0.65rem;color:#9ca3af"><?= h($agent['poste'] ?? '') ?></div>
             </td>
-            <?php for ($d = 1; $d <= $nbJours; $d++):
+            <?php foreach ($numJours as $d):
               $date    = sprintf('%04d-%02d-%02d', $annee, $mois, $d);
               $ligne   = $planningData[$agent['id']][$date] ?? null;
               $jourSem = (int)date('N', strtotime($date));
@@ -894,7 +942,7 @@ if ($vue === 'semaine') {
               <div style="color:#e5e7eb;font-size:0.85rem;padding:2px 0">—</div>
               <?php endif; ?>
             </td>
-            <?php endfor; ?>
+            <?php endforeach; ?>
             <td style="text-align:center;border-bottom:1px solid #f0f2f5;border-left:2px solid #e5e7eb;font-weight:700;font-size:0.82rem;color:<?= $totalMin>0?'var(--ov-navy)':'#9ca3af' ?>">
               <?= $totalMin > 0 ? number_format($totalMin/60,1).'h' : '—' ?>
             </td>
@@ -906,7 +954,7 @@ if ($vue === 'semaine') {
             <td style="padding:5px 10px;font-size:0.73rem;font-weight:700;color:var(--ov-navy);position:sticky;left:0;background:#f1f5f9;border-bottom:1px solid #e5e7eb">
               <i class="fa fa-shield-halved me-1" style="color:var(--ov-gold)"></i>Couverture
             </td>
-            <?php for ($d = 1; $d <= $nbJours; $d++):
+            <?php foreach ($numJours as $d):
               $date = sprintf('%04d-%02d-%02d', $annee, $mois, $d);
               $stat = $dayStats[$date];
               $bg   = covCellBg($stat);
@@ -920,7 +968,7 @@ if ($vue === 'semaine') {
               <div style="font-size:0.7rem;color:#fca5a5">—</div>
               <?php endif; ?>
             </td>
-            <?php endfor; ?>
+            <?php endforeach; ?>
             <td style="border-left:2px solid #e5e7eb;background:#f1f5f9"></td>
           </tr>
 
@@ -929,14 +977,14 @@ if ($vue === 'semaine') {
             <td style="padding:5px 10px;font-size:0.7rem;font-weight:600;color:#6b7280;position:sticky;left:0;background:#f8f9fa;border-bottom:1px solid #e5e7eb">
               <i class="fa fa-clock me-1"></i>Total h/jour
             </td>
-            <?php for ($d = 1; $d <= $nbJours; $d++):
+            <?php foreach ($numJours as $d):
               $date = sprintf('%04d-%02d-%02d', $annee, $mois, $d);
               $stat = $dayStats[$date];
             ?>
             <td style="text-align:center;padding:3px 1px;font-size:0.62rem;font-weight:700;color:<?= $stat['h']>0?'#374151':'#d1d5db' ?>;border-left:1px solid #f0f2f5;border-bottom:1px solid #e5e7eb;background:#f8f9fa">
               <?= $stat['h'] > 0 ? number_format($stat['h']/60,0).'h' : '—' ?>
             </td>
-            <?php endfor; ?>
+            <?php endforeach; ?>
             <td style="border-left:2px solid #e5e7eb;background:#f8f9fa"></td>
           </tr>
           </tbody>
@@ -945,6 +993,7 @@ if ($vue === 'semaine') {
       </div>
     </div>
 
+    <?php endif; ?>
     <?php
     $jsVue       = 'mois';
     $jsMois      = $mois;
@@ -952,6 +1001,8 @@ if ($vue === 'semaine') {
     $jsVersionId = $versionId ?? 0;
     $jsSemaine   = 0;
 }
+$exportDu = $joursAffiches[0] ?? '';
+$exportAu = $joursAffiches ? end($joursAffiches) : '';
 ?>
 
 <!-- ═══ MODAL saisie horaires ══════════════════════════════════════════════════ -->
@@ -1322,6 +1373,9 @@ var shifts          = {$shiftsJson};
 var currentMois     = {$jsMois};
 var currentAnnee    = {$jsAnnee};
 var currentMissionId = {$missionId};
+// Dates de la mission et premiers/derniers jours affichés ('' = sans limite)
+var missionDebut = '{$periode['debut']}', missionFin = '{$periode['fin']}';
+var exportDu = '{$exportDu}', exportAu = '{$exportAu}';
 var exportVersionId = {$jsVersionId};
 var currentVersionId = {$jsVersionId};
 var exportSemaine   = {$jsSemaine};
@@ -1344,8 +1398,14 @@ if (btnBulk) {
         var m  = String(currentMois).padStart(2, '0');
         var y  = currentAnnee;
         var last = new Date(y, currentMois, 0).getDate();
-        document.getElementById('bulkDateDebut').value = y + '-' + m + '-01';
-        document.getElementById('bulkDateFin').value   = y + '-' + m + '-' + String(last).padStart(2, '0');
+        var du = y + '-' + m + '-01';
+        var au = y + '-' + m + '-' + String(last).padStart(2, '0');
+        // … limité aux dates de la mission
+        if (missionDebut && du < missionDebut) du = missionDebut;
+        if (missionFin && au > missionFin) au = missionFin;
+        if (du > au) { du = missionDebut || missionFin; au = missionFin || missionDebut; }
+        document.getElementById('bulkDateDebut').value = du;
+        document.getElementById('bulkDateFin').value   = au;
         document.getElementById('bulkStatus').innerHTML = '';
         document.getElementById('btnSaveBulk').disabled = false;
         document.getElementById('btnSaveBulk').innerHTML = '<i class="fa fa-bolt me-1"></i>Affecter';
@@ -1669,9 +1729,10 @@ window.saveBulk = function() {
                 var label = isVide
                     ? '<strong>' + count + ' créneau(x)</strong> effacé(s).'
                     : '<strong>' + count + ' créneau(x)</strong> affecté(s) avec succès.';
+                if (d.hors_periode) label += '<br>' + d.hors_periode + ' jour(s) ignoré(s) : hors des dates de la mission.';
                 document.getElementById('bulkStatus').innerHTML =
                     '<div class="alert alert-success py-2 px-3 mt-2" style="font-size:0.82rem"><i class="fa fa-check-circle me-1"></i>' + label + '</div>';
-                setTimeout(function() { bulkModal.hide(); location.reload(); }, 900);
+                setTimeout(function() { bulkModal.hide(); location.reload(); }, d.hors_periode ? 3000 : 900);
             } else {
                 alert('Erreur : ' + (d.error || 'Opération échouée'));
                 document.getElementById('btnSaveBulk').disabled = false;
@@ -1760,6 +1821,8 @@ window.doExport = function() {
         alert('Veuillez saisir les deux dates.');
         return;
     }
+    // Sans dates choisies : exporter les mêmes jours que ceux affichés
+    if (!customDates && (missionDebut || missionFin) && exportDu) { dateDebut = exportDu; dateFin = exportAu; }
     var url;
     var isZip = format === 'zip';
     var script = isZip ? 'export_zip.php' : 'export.php';
