@@ -5,6 +5,7 @@
  *   $exportAgents = [...]; // facultatif : agents proposés au choix
  *   require __DIR__ . '/../../includes/export_modal.php';
  */
+if (!defined('APP_URL')) { http_response_code(404); exit; } // jamais ouvert directement
 $exportAgents = $exportAgents ?? [];
 ?>
 <div class="modal fade" id="exportModal" tabindex="-1">
