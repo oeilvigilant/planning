@@ -241,9 +241,9 @@ function totalSemaineAgent(array $planningData, int $agentId, array $jours): arr
             $isSepRec   = ($prevSexeRec === 'F' && $curSexeRec === 'M');
             $prevSexeRec = $curSexeRec;
         ?>
-        <tr style="<?= $isSepRec ? 'border-top:2px dashed #cbd5e1' : '' ?>">
+        <tr class="planning-row" style="<?= $isSepRec ? 'border-top:2px dashed #cbd5e1' : '' ?>">
             <td style="<?= $isSepRec ? 'border-top:2px dashed #cbd5e1' : '' ?>">
-                <div style="font-size:0.875rem;font-weight:600"><?= h($ag['prenom'].' '.$ag['nom']) ?></div>
+                <div class="planning-agent-name" style="font-size:0.875rem;font-weight:600"><?= h($ag['prenom'].' '.$ag['nom']) ?></div>
                 <div style="font-size:0.72rem;color:#9ca3af"><?= h($ag['poste']??'') ?></div>
             </td>
             <?php foreach ($jours as $j):

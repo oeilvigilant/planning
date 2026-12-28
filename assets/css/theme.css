@@ -293,6 +293,21 @@ body.app-body {
     white-space: nowrap;
     font-size: 0.82rem;
 }
+/* Survol : toute la ligne de l'agent ressort, son nom passe en bleu nuit.
+   Ombre interne plutôt que fond : les couleurs des vacations restent visibles.
+   !important : les cellules ont des styles en ligne. */
+.planning-row > td { transition: box-shadow 0.1s; }
+.planning-row:hover > td {
+    box-shadow: inset 0 2px 0 var(--ov-gold), inset 0 -2px 0 var(--ov-gold), inset 0 0 0 100vmax rgba(201,168,76,0.16);
+}
+.planning-row:hover > td:first-child {
+    background: var(--ov-navy) !important;
+    box-shadow: inset 5px 0 0 var(--ov-gold);
+}
+.planning-row:hover > td:first-child div { color: #d1d5db !important; }
+.planning-row:hover > td:first-child .planning-agent-name { color: #fff !important; }
+.planning-row > td.planning-cell:hover,
+.planning-row > td[onclick]:hover { box-shadow: inset 0 0 0 2px var(--ov-navy), inset 0 0 0 100vmax rgba(201,168,76,0.3); }
 .shift-badge {
     display: inline-block;
     padding: 2px 7px;
