@@ -184,8 +184,8 @@ $dfDebut   = date('d/m/Y', strtotime($dateDebut));
 $dfFin     = date('d/m/Y', strtotime($dateFin));
 
 // ── Export & JS data ──────────────────────────────────────────────────────────
-$agentIdsStr    = implode(',', array_column($agents, 'id'));
-$exportBase     = "export.php?type=mission&date_debut=$dateDebut&date_fin=$dateFin&agent_ids=$agentIdsStr&mission=$missionId";
+$agentIdsStr    = $hiddenAgents ? '&agent_ids=' . implode(',', array_column($agents, 'id')) : ''; // sans les agents masqués
+$exportBase     = "type=mission&date_debut=$dateDebut&date_fin=$dateFin$agentIdsStr&mission=$missionId";
 $versionsMapJson = json_encode($versionsMap);
 $shiftsJson      = json_encode($shifts);
 
@@ -238,14 +238,7 @@ require_once __DIR__ . '/../../includes/header.php';
       <?php if ($hiddenAgents): ?><span class="badge bg-warning text-dark"><?= count($hiddenAgents) ?></span><?php endif; ?>
     </button>
     <?php if (canDo('planning','export')): ?>
-    <a href="<?= $exportBase ?>&format=pdf" target="_blank" class="btn btn-sm"
-       style="background:rgba(239,68,68,0.1);color:#dc2626;border:1px solid rgba(239,68,68,0.2);border-radius:8px;padding:0.3rem 0.7rem;font-size:0.82rem">
-      <i class="fa fa-file-pdf me-1"></i>PDF
-    </a>
-    <a href="<?= $exportBase ?>&format=excel" class="btn btn-sm"
-       style="background:rgba(34,197,94,0.1);color:#16a34a;border:1px solid rgba(34,197,94,0.2);border-radius:8px;padding:0.3rem 0.7rem;font-size:0.82rem">
-      <i class="fa fa-file-csv me-1"></i>CSV
-    </a>
+    <?= boutonExport($exportBase, "Du $dfDebut au $dfFin") ?>
     <?php endif; ?>
   </div>
 </div>
@@ -415,6 +408,8 @@ require_once __DIR__ . '/../../includes/header.php';
 </div>
 <?php endif; ?>
 </div><!-- /planningZone -->
+
+<?php $exportAgents = $allAgents; require __DIR__ . '/../../includes/export_modal.php'; ?>
 
 <!-- ═══ MODAL saisie horaires ════════════════════════════════════════════════ -->
 <div class="modal fade" id="cellModal" tabindex="-1">

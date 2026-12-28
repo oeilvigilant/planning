@@ -59,7 +59,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <th>Dates</th>
                     <th class="text-center">Agents affectés</th>
                     <th>Statut</th>
-                    <th style="width:150px">Actions</th>
+                    <th style="width:185px">Actions</th>
                 </tr>
             </thead>
             <tbody>
@@ -88,6 +88,9 @@ require_once __DIR__ . '/../../includes/header.php';
                 <td>
                     <div class="d-flex gap-1">
                         <a href="../planning/<?= periodeDefinie($periode) ? 'mission' : 'index' ?>.php?mission=<?= $m['id'] ?>" class="btn-sm-icon view" title="Planning de la mission"><i class="fa fa-calendar-days"></i></a>
+                        <?php if (canDo('planning','export')): ?>
+                        <?= boutonExport('type=mission_complete&mission=' . $m['id'], $m['nom'] . ' — toute la mission', '', true) ?>
+                        <?php endif; ?>
                         <a href="agents.php?id=<?= $m['id'] ?>" class="btn-sm-icon" style="background:rgba(99,102,241,0.1);color:#4f46e5" title="Affecter des agents"><i class="fa fa-users"></i></a>
                         <?php if (canDo('missions','edit')): ?>
                         <a href="add.php?id=<?= $m['id'] ?>" class="btn-sm-icon edit" title="Modifier"><i class="fa fa-pen"></i></a>
@@ -110,4 +113,5 @@ require_once __DIR__ . '/../../includes/header.php';
     </div>
 </div>
 
+<?php if (canDo('planning','export')) require __DIR__ . '/../../includes/export_modal.php'; ?>
 <?php include __DIR__ . '/../../includes/footer.php'; ?>

@@ -289,4 +289,5 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
+<?php $exportAgents = $agents; if (canDo('planning','export')) require __DIR__ . '/../../includes/export_modal.php'; ?>
 <?php include __DIR__ . '/../../includes/footer.php'; ?>

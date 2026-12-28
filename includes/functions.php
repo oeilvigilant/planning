@@ -589,12 +589,23 @@ function periodeMissionTexte(array $p): string {
 }
 
 /**
+ * Bouton ouvrant la fenêtre d'export (includes/export_modal.php doit être sur la page).
+ * $params : paramètres de modules/planning/export.php décrivant ce qu'on exporte.
+ */
+function boutonExport(string $params, string $titre, string $libelle = '', bool $icone = false): string {
+    $attr = 'type="button" data-export="' . h($params) . '" data-export-titre="' . h($titre) . '"';
+    if ($icone) return '<button ' . $attr . ' class="btn-sm-icon print" title="Exporter"><i class="fa fa-file-export"></i></button>';
+    return '<button ' . $attr . ' class="btn btn-ov-secondary btn-sm"><i class="fa fa-file-export me-1"></i>' . h($libelle ?: 'Exporter') . '</button>';
+}
+
+/**
  * Bandeau du planning : période de la mission, modifiable sur place.
  * $vue : mois | semaine | mission | hebdo (vue où revenir après enregistrement).
  */
 function bandeauPeriodeMission(int $missionId, array $p, string $vue, array $joursAffiches): string {
     $peutModifier = canDo('missions', 'edit');
-    if (!periodeDefinie($p) && !$peutModifier) return '';
+    $peutExporter = canDo('planning', 'export');
+    if (!periodeDefinie($p) && !$peutModifier && !$peutExporter) return '';
     $retour = ['mois' => 'index.php?vue=mois', 'semaine' => 'index.php?vue=semaine',
                'mission' => 'mission.php?', 'hebdo' => 'semaine.php?'][$vue] . '&mission=' . $missionId;
     $hors = array_filter($joursAffiches, function ($d) use ($p) { return !dansPeriode($p, $d); });
@@ -611,6 +622,9 @@ function bandeauPeriodeMission(int $missionId, array $p, string $vue, array $jou
             . '<span class="text-muted">→</span>'
             . '<input type="date" name="date_fin" aria-label="Fin de la mission" class="form-control form-control-sm" style="width:140px" value="' . h((string)$p['fin']) . '">'
             . '<button type="submit" class="btn btn-ov-primary btn-sm">Enregistrer</button></form></div>';
+    }
+    if ($peutExporter) {
+        $o .= boutonExport('type=mission_complete&mission=' . $missionId, 'Toute la mission' . (periodeDefinie($p) ? ' — ' . periodeMissionTexte($p) : ''), 'Exporter toute la mission');
     }
     $o .= '</div>';
     if (!$joursAffiches) {

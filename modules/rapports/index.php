@@ -45,8 +45,9 @@ $agents = $db->query("SELECT id, nom, prenom, matricule FROM agents WHERE actif=
           <td>V<?= $v['version'] ?> <?= $v['is_current']?'<span style="color:#16a34a;font-size:0.72rem">(active)</span>':'' ?></td>
           <td>
             <div class="d-flex gap-1">
-              <a href="../planning/export.php?version_id=<?= $v['id'] ?>&mission=<?= $v['mission_id'] ?>&format=pdf" class="btn-sm-icon" style="background:rgba(239,68,68,0.1);color:#dc2626" title="PDF"><i class="fa fa-file-pdf"></i></a>
-              <a href="../planning/export.php?version_id=<?= $v['id'] ?>&mission=<?= $v['mission_id'] ?>&format=excel" class="btn-sm-icon" style="background:rgba(34,197,94,0.1);color:#16a34a" title="Excel"><i class="fa fa-file-excel"></i></a>
+              <?php if (canDo('planning','export')): ?>
+              <?= boutonExport('version_id=' . $v['id'] . '&mission=' . $v['mission_id'], formatMois($v['mois'], $v['annee']) . ' — V' . $v['version'] . ' — ' . ($v['mission_nom'] ?? ''), '', true) ?>
+              <?php endif; ?>
             </div>
           </td>
         </tr>
@@ -189,4 +190,5 @@ function validerFormXls() {
 }
 </script>
 
+<?php if (canDo('planning','export')) require __DIR__ . '/../../includes/export_modal.php'; ?>
 <?php include __DIR__ . '/../../includes/footer.php'; ?>

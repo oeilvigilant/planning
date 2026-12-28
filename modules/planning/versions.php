@@ -92,8 +92,9 @@ $versions = $versions->fetchAll();
                <i class="fa fa-rotate-left"></i>
             </a>
             <?php endif; ?>
-            <a href="export.php?version_id=<?= $v['id'] ?>&mission=<?= $missionId ?>&format=pdf" class="btn-sm-icon" style="background:rgba(239,68,68,0.1);color:#dc2626" title="PDF"><i class="fa fa-file-pdf"></i></a>
-            <a href="export.php?version_id=<?= $v['id'] ?>&mission=<?= $missionId ?>&format=excel" class="btn-sm-icon" style="background:rgba(34,197,94,0.1);color:#16a34a" title="Excel"><i class="fa fa-file-excel"></i></a>
+            <?php if (canDo('planning','export')): ?>
+            <?= boutonExport('version_id=' . $v['id'] . '&mission=' . $missionId, formatMois($mois, $annee) . ' — V' . $v['version'], '', true) ?>
+            <?php endif; ?>
           </div>
         </td>
       </tr>
@@ -104,4 +105,5 @@ $versions = $versions->fetchAll();
   </div>
 </div>
 
+<?php if (canDo('planning','export')) require __DIR__ . '/../../includes/export_modal.php'; ?>
 <?php include __DIR__ . '/../../includes/footer.php'; ?>
