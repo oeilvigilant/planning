@@ -558,12 +558,13 @@ if ($vue === 'semaine') {
       <span class="ms-auto" style="color:#9ca3af">■ <span style="color:#4ade80">Couv. complète</span> ■ <span style="color:#fbbf24">Partielle</span> ■ <span style="color:#f87171">Non couverte</span></span>
     </div>
 
+    <div id="planningZone">
     <?= bandeauPeriodeMission($missionId, $periode, 'semaine', $joursAffiches) ?>
     <!-- GRILLE hebdomadaire -->
     <?php if ($dates): ?>
     <div class="ov-card">
       <div class="ov-card-body p-0">
-        <div style="overflow-x:auto">
+        <div class="planning-scroll">
         <table style="width:100%;border-collapse:collapse;min-width:800px">
           <thead>
             <tr>
@@ -605,7 +606,7 @@ if ($vue === 'semaine') {
             $isSepSem   = ($prevSexeSem === 'F' && $curSexeSem === 'M');
             $prevSexeSem = $curSexeSem;
           ?>
-          <tr class="planning-row" data-agent-id="<?= $agent['id'] ?>" style="<?= $isSepSem ? 'border-top:2px dashed #cbd5e1' : '' ?>">
+          <tr class="planning-row<?= $isSepSem ? ' planning-row-sep' : '' ?>" data-agent-id="<?= $agent['id'] ?>">
             <td style="padding:8px 12px;border-bottom:1px solid #f0f2f5;position:sticky;left:0;background:white;z-index:1;<?= $isSepSem ? 'border-top:2px dashed #cbd5e1' : '' ?>">
               <div class="planning-agent-name" style="font-weight:600;font-size:0.875rem"><?= h($agent['prenom'].' '.$agent['nom']) ?></div>
               <div style="font-size:0.7rem;color:#9ca3af"><?= h($agent['poste'] ?? '') ?></div>
@@ -666,7 +667,7 @@ if ($vue === 'semaine') {
           <?php endforeach; ?>
 
           <!-- Ligne couverture -->
-          <tr style="border-top:2px solid #e5e7eb">
+          <tr class="planning-row-total">
             <td style="padding:8px 12px;font-size:0.75rem;font-weight:700;color:var(--ov-navy);position:sticky;left:0;background:#f8f9fa;border-bottom:1px solid #e5e7eb">
               <i class="fa fa-shield-halved me-1" style="color:var(--ov-gold)"></i>Couverture
             </td>
@@ -695,6 +696,7 @@ if ($vue === 'semaine') {
     </div>
 
     <?php endif; ?>
+    </div><!-- /planningZone -->
     <?php
     $jsVue       = 'semaine';
     $jsMois      = $mois;
@@ -845,12 +847,13 @@ if ($vue === 'semaine') {
       <span class="ms-auto" style="color:#9ca3af">■ <span style="color:#4ade80">J+N</span> ■ <span style="color:#fbbf24">J ou N</span> ■ <span style="color:#f87171">Aucun</span></span>
     </div>
 
+    <div id="planningZone">
     <?= bandeauPeriodeMission($missionId, $periode, 'mois', $joursAffiches) ?>
     <!-- GRILLE mensuelle -->
     <?php if ($joursAffiches): ?>
     <div class="ov-card">
       <div class="ov-card-body p-0">
-        <div style="overflow-x:auto">
+        <div class="planning-scroll">
         <table style="width:100%;border-collapse:collapse;min-width:900px">
           <thead>
             <tr>
@@ -890,7 +893,7 @@ if ($vue === 'semaine') {
             $isSepMois   = ($prevSexeMois === 'F' && $curSexeMois === 'M');
             $prevSexeMois = $curSexeMois;
           ?>
-          <tr class="planning-row" data-agent-id="<?= $agent['id'] ?>" style="<?= $isSepMois ? 'border-top:2px dashed #cbd5e1' : '' ?>">
+          <tr class="planning-row<?= $isSepMois ? ' planning-row-sep' : '' ?>" data-agent-id="<?= $agent['id'] ?>">
             <td style="padding:6px 10px;border-bottom:1px solid #f0f2f5;position:sticky;left:0;background:white;z-index:1;min-width:130px;<?= $isSepMois ? 'border-top:2px dashed #cbd5e1' : '' ?>">
               <div class="planning-agent-name" style="font-weight:600;font-size:0.82rem"><?= h($agent['prenom'].' '.$agent['nom']) ?></div>
               <div style="font-size:0.65rem;color:#9ca3af"><?= h($agent['poste'] ?? '') ?></div>
@@ -950,7 +953,7 @@ if ($vue === 'semaine') {
           <?php endforeach; ?>
 
           <!-- Ligne couverture -->
-          <tr style="border-top:2px solid #e5e7eb">
+          <tr class="planning-row-total">
             <td style="padding:5px 10px;font-size:0.73rem;font-weight:700;color:var(--ov-navy);position:sticky;left:0;background:#f1f5f9;border-bottom:1px solid #e5e7eb">
               <i class="fa fa-shield-halved me-1" style="color:var(--ov-gold)"></i>Couverture
             </td>
@@ -994,6 +997,7 @@ if ($vue === 'semaine') {
     </div>
 
     <?php endif; ?>
+    </div><!-- /planningZone -->
     <?php
     $jsVue       = 'mois';
     $jsMois      = $mois;
@@ -1408,7 +1412,7 @@ if (btnBulk) {
         document.getElementById('bulkDateFin').value   = au;
         document.getElementById('bulkStatus').innerHTML = '';
         document.getElementById('btnSaveBulk').disabled = false;
-        document.getElementById('btnSaveBulk').innerHTML = '<i class="fa fa-bolt me-1"></i>Affecter';
+        document.getElementById('btnSaveBulk').innerHTML = activeBulkDebut === '__vide__' ? '<i class="fa fa-eraser me-1"></i>Effacer' : '<i class="fa fa-bolt me-1"></i>Affecter';
         bulkModal.show();
     });
 }
@@ -1573,7 +1577,7 @@ window.saveLigne = function() {
     fetch('index.php', {method:'POST', body:body})
         .then(function(r) { return r.json(); })
         .then(function(d) {
-            if (d.ok) { cellModal.hide(); location.reload(); }
+            if (d.ok) { cellModal.hide(); rafraichirPlanning(agentId, date); }
             else {
                 alert('Erreur : ' + (d.error || 'Enregistrement échoué'));
                 document.getElementById('btnSaveLigne').disabled = false;
@@ -1588,16 +1592,18 @@ window.saveLigne = function() {
 
 // ── deleteLigne ───────────────────────────────────────────────────────────────
 window.deleteLigne = function() {
+    var agentId = document.getElementById('modalAgentId').value;
+    var date    = document.getElementById('modalDate').value;
     var body = new URLSearchParams({
         action:     'delete_ligne',
-        agent_id:   document.getElementById('modalAgentId').value,
-        date:       document.getElementById('modalDate').value,
+        agent_id:   agentId,
+        date:       date,
         version_id: document.getElementById('modalVersionId').value
     });
     fetch('index.php', {method:'POST', body:body})
         .then(function(r) { return r.json(); })
         .then(function(d) {
-            if (d.ok) { cellModal.hide(); location.reload(); }
+            if (d.ok) { cellModal.hide(); rafraichirPlanning(agentId, date); }
             else { alert('Erreur : ' + (d.error || 'Effacement échoué')); }
         }).catch(function() { alert('Erreur réseau ou droits insuffisants — le créneau n\'a pas été effacé.'); });
 };
@@ -1611,7 +1617,7 @@ window.viderCreneau = function() {
     var body = new URLSearchParams({action:'delete_ligne', agent_id:agentId, date:date, version_id:versionId});
     fetch('index.php', {method:'POST', body:body})
         .then(function(r) { return r.json(); })
-        .then(function(d) { if (d.ok) { cellModal.hide(); location.reload(); } });
+        .then(function(d) { if (d.ok) { cellModal.hide(); rafraichirPlanning(agentId, date); } });
 };
 
 // ── resetMonth — crée une nouvelle version vide (archive la courante) ─────────
@@ -1732,7 +1738,10 @@ window.saveBulk = function() {
                 if (d.hors_periode) label += '<br>' + d.hors_periode + ' jour(s) ignoré(s) : hors des dates de la mission.';
                 document.getElementById('bulkStatus').innerHTML =
                     '<div class="alert alert-success py-2 px-3 mt-2" style="font-size:0.82rem"><i class="fa fa-check-circle me-1"></i>' + label + '</div>';
-                setTimeout(function() { bulkModal.hide(); location.reload(); }, d.hors_periode ? 3000 : 900);
+                rafraichirPlanning();
+                document.getElementById('bulkNote').value = '';
+                // Statut vidé = fenêtre déjà rouverte pour une autre saisie : ne pas la fermer
+                setTimeout(function() { if (document.getElementById('bulkStatus').innerHTML) bulkModal.hide(); }, d.hors_periode ? 3000 : 900);
             } else {
                 alert('Erreur : ' + (d.error || 'Opération échouée'));
                 document.getElementById('btnSaveBulk').disabled = false;

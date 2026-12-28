@@ -263,6 +263,7 @@ require_once __DIR__ . '/../../includes/header.php';
   <span class="ms-auto" style="color:#9ca3af">■ <span style="color:#4ade80">Couv. complète</span> ■ <span style="color:#fbbf24">Partielle</span> ■ <span style="color:#f87171">Non couverte</span></span>
 </div>
 
+<div id="planningZone">
 <?= bandeauPeriodeMission($missionId, $periode, 'mission', $joursAffiches) ?>
 
 <!-- ═══ GRILLE ════════════════════════════════════════════════════════════════ -->
@@ -273,7 +274,7 @@ require_once __DIR__ . '/../../includes/header.php';
 <?php else: ?>
 <div class="ov-card">
   <div class="ov-card-body p-0">
-    <div style="overflow-x:auto">
+    <div class="planning-scroll">
     <table style="width:100%;border-collapse:collapse;min-width:600px">
       <thead>
         <tr>
@@ -309,7 +310,7 @@ require_once __DIR__ . '/../../includes/header.php';
         $isSepMis   = ($prevSexeMis === 'F' && $curSexeMis === 'M');
         $prevSexeMis = $curSexeMis;
       ?>
-      <tr class="planning-row" style="border-bottom:1px solid #f0f2f5;<?= $isSepMis ? 'border-top:2px dashed #cbd5e1' : '' ?>">
+      <tr class="planning-row<?= $isSepMis ? ' planning-row-sep' : '' ?>">
         <td style="position:sticky;left:0;z-index:1;background:#fff;padding:6px 10px;border-right:1px solid #e5e7eb;<?= $isSepMis ? 'border-top:2px dashed #cbd5e1' : '' ?>">
           <div class="planning-agent-name" style="font-weight:600;font-size:0.78rem;color:var(--ov-navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px" title="<?= h($ag['prenom'].' '.$ag['nom']) ?>"><?= h($ag['prenom'].' '.$ag['nom']) ?></div>
           <?php if ($ag['poste']): ?><div style="font-size:0.62rem;color:#9ca3af"><?= h($ag['poste']) ?></div><?php endif; ?>
@@ -361,7 +362,7 @@ require_once __DIR__ . '/../../includes/header.php';
       <?php endforeach; ?>
 
       <!-- Ligne couverture -->
-      <tr style="border-top:2px solid #e5e7eb">
+      <tr class="planning-row-total">
         <td style="position:sticky;left:0;z-index:1;background:#f1f5f9;padding:5px 10px;font-size:0.65rem;font-weight:600;color:#6b7280;border-right:1px solid #e5e7eb">Couverture</td>
         <?php
         $prevMonthCov = null;
@@ -413,6 +414,7 @@ require_once __DIR__ . '/../../includes/header.php';
   </div>
 </div>
 <?php endif; ?>
+</div><!-- /planningZone -->
 
 <!-- ═══ MODAL saisie horaires ════════════════════════════════════════════════ -->
 <div class="modal fade" id="cellModal" tabindex="-1">
@@ -606,7 +608,7 @@ var btnBulk = document.getElementById('btnBulkAssign');
 if (btnBulk) btnBulk.addEventListener('click', function() {
     document.getElementById('bulkStatus').innerHTML = '';
     document.getElementById('btnSaveBulk').disabled = false;
-    document.getElementById('btnSaveBulk').innerHTML = '<i class="fa fa-bolt me-1"></i>Affecter';
+    document.getElementById('btnSaveBulk').innerHTML = activeBulkDebut === '__vide__' ? '<i class="fa fa-eraser me-1"></i>Effacer' : '<i class="fa fa-bolt me-1"></i>Affecter';
     bulkModal.show();
 });
 
@@ -716,24 +718,28 @@ window.saveLigne = function() {
     var vid   = document.getElementById('modalVersionId').value;
     if (!debut||!fin) { alert('Veuillez saisir les heures de début et de fin.'); return; }
     if (!vid||vid==='0') { alert('Aucune version de planning disponible pour ce mois.'); return; }
+    var agentId = document.getElementById('modalAgentId').value;
+    var date    = document.getElementById('modalDate').value;
     document.getElementById('btnSaveLigne').disabled = true;
     document.getElementById('btnSaveLigne').innerHTML = '<i class="fa fa-spinner fa-spin me-1"></i>Enregistrement...';
     fetch('index.php', {method:'POST', body: new URLSearchParams({
-        action:'save_ligne', agent_id:document.getElementById('modalAgentId').value,
-        date:document.getElementById('modalDate').value, heure_debut:debut, heure_fin:fin,
+        action:'save_ligne', agent_id:agentId,
+        date:date, heure_debut:debut, heure_fin:fin,
         note:document.getElementById('modalNote').value, version_id:vid
     })}).then(function(r){return r.json();}).then(function(d){
-        if(d.ok){ cellModal.hide(); location.reload(); }
+        if(d.ok){ cellModal.hide(); rafraichirPlanning(agentId, date); }
         else { alert('Erreur : '+(d.error||'Enregistrement échoué')); document.getElementById('btnSaveLigne').disabled=false; document.getElementById('btnSaveLigne').innerHTML='<i class="fa fa-check me-1"></i>Enregistrer'; }
     }).catch(function(){ alert('Erreur réseau.'); document.getElementById('btnSaveLigne').disabled=false; document.getElementById('btnSaveLigne').innerHTML='<i class="fa fa-check me-1"></i>Enregistrer'; });
 };
 
 window.deleteLigne = function() {
+    var agentId = document.getElementById('modalAgentId').value;
+    var date    = document.getElementById('modalDate').value;
     fetch('index.php', {method:'POST', body: new URLSearchParams({
-        action:'delete_ligne', agent_id:document.getElementById('modalAgentId').value,
-        date:document.getElementById('modalDate').value, version_id:document.getElementById('modalVersionId').value
+        action:'delete_ligne', agent_id:agentId,
+        date:date, version_id:document.getElementById('modalVersionId').value
     })}).then(function(r){return r.json();}).then(function(d){
-        if(d.ok){ cellModal.hide(); location.reload(); }
+        if(d.ok){ cellModal.hide(); rafraichirPlanning(agentId, date); }
         else { alert('Erreur : ' + (d.error || 'Effacement échoué')); }
     }).catch(function(){ alert('Erreur réseau ou droits insuffisants — le créneau n\'a pas été effacé.'); });
 };
@@ -762,7 +768,10 @@ window.saveBulk = function() {
         if(d.ok){
             var count=isVide?d.deleted:d.saved;
             document.getElementById('bulkStatus').innerHTML='<div class="alert alert-success py-2 px-3 mt-2" style="font-size:0.82rem"><i class="fa fa-check-circle me-1"></i><strong>'+count+' créneau(x)</strong> '+(isVide?'effacé(s)':'affecté(s)')+'.'+(d.hors_periode?'<br>'+d.hors_periode+' jour(s) ignoré(s) : hors des dates de la mission.':'')+'</div>';
-            setTimeout(function(){ bulkModal.hide(); location.reload(); }, d.hors_periode ? 3000 : 900);
+            rafraichirPlanning();
+            document.getElementById('bulkNote').value = '';
+            // Statut vidé = fenêtre déjà rouverte pour une autre saisie : ne pas la fermer
+            setTimeout(function(){ if (document.getElementById('bulkStatus').innerHTML) bulkModal.hide(); }, d.hors_periode ? 3000 : 900);
         } else { alert('Erreur : '+(d.error||'?')); document.getElementById('btnSaveBulk').disabled=false; document.getElementById('btnSaveBulk').innerHTML=isVide?'<i class="fa fa-eraser me-1"></i>Effacer':'<i class="fa fa-bolt me-1"></i>Affecter'; }
     }).catch(function(){ alert('Erreur réseau.'); document.getElementById('btnSaveBulk').disabled=false; });
 };

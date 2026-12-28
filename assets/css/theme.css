@@ -293,6 +293,22 @@ body.app-body {
     white-space: nowrap;
     font-size: 0.82rem;
 }
+/* Le tableau défile dans son cadre : dates figées en haut, agents figés à gauche.
+   90px = barre du haut (56px) + marge basse de la page. */
+.planning-scroll { overflow: auto; max-height: calc(100vh - 90px); }
+/* !important : ces tableaux sont en border-collapse:collapse en ligne, et les bordures
+   fusionnées ne suivent pas les cellules figées. */
+.planning-scroll > table { border-collapse: separate !important; border-spacing: 0; }
+.planning-scroll thead th { position: sticky; top: 0; z-index: 2; }
+.planning-scroll thead th:first-child { z-index: 3 !important; }
+.planning-row > td { border-bottom: 1px solid #f0f2f5; }
+.planning-row-sep > td { border-top: 2px dashed #cbd5e1; }
+.planning-row-total > td { border-top: 2px solid #e5e7eb; }
+@media print { .planning-scroll { overflow: visible; max-height: none; } }
+/* Case en cours d'enregistrement, puis enregistrée */
+.cell-saving { opacity: 0.45; }
+.cell-saved { animation: cellSaved 1.2s ease-out; }
+@keyframes cellSaved { from { outline: 3px solid #16a34a; outline-offset: -3px; } to { outline: 3px solid transparent; outline-offset: -3px; } }
 /* Survol : toute la ligne de l'agent ressort, son nom passe en bleu nuit.
    Ombre interne plutôt que fond : les couleurs des vacations restent visibles.
    !important : les cellules ont des styles en ligne. */
