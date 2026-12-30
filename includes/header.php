@@ -45,6 +45,13 @@ $currentModule = $currentModule ?? '';
                 <span class="nav-icon"><i class="fa fa-user-shield"></i></span> Liste des agents
             </a>
         </li>
+        <?php if (canDo('planning','view')): ?>
+        <li class="nav-item">
+            <a href="<?= APP_URL ?>/modules/agents/suivi.php" class="nav-link <?= $currentModule==='agents-suivi'?'active':'' ?>">
+                <span class="nav-icon"><i class="fa fa-list-check"></i></span> Suivi des agents
+            </a>
+        </li>
+        <?php endif; ?>
         <li class="nav-item">
             <a href="<?= APP_URL ?>/modules/agents/add.php" class="nav-link <?= $currentModule==='agents-add'?'active':'' ?>">
                 <span class="nav-icon"><i class="fa fa-user-plus"></i></span> Ajouter un agent
